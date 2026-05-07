@@ -54,6 +54,27 @@ export const ANALYSIS_SCHEMA_HINT = `返回 JSON 对象，字段如下：
       { "key": "socialValue|compliance|defenseReadiness|growthPotential|capitalEfficiency|investorFit", "label": "中文", "score": 0-100整数, "reason": "字符串，30-80字" }
     ]
   },
+  "consistency": {
+    "score": 0-100整数,
+    "summary": "字符串，40-100字",
+    "checks": [
+      {
+        "key": "financialMarket|teamProduct|painSolution|tractionBusinessModel",
+        "label": "中文",
+        "score": 0-100整数,
+        "summary": "字符串，20-80字",
+        "isConsistent": true
+      }
+    ],
+    "conflicts": [
+      {
+        "title": "字符串",
+        "severity": "critical|warning|suggestion",
+        "detail": "字符串，20-80字",
+        "relatedChecks": ["financialMarket"]
+      }
+    ]
+  },
   "overall": {
     "score": 0-100整数,
     "verdict": "字符串，40-100字",
@@ -79,6 +100,8 @@ export const ANALYSIS_SCHEMA_HINT = `返回 JSON 对象，字段如下：
 - layer2.dimensions 固定 6 项。
 - 比赛模式的 layer3.dimensions 固定 3 项：socialValue/compliance/defenseReadiness。
 - 融资模式的 layer3.dimensions 固定 3 项：growthPotential/capitalEfficiency/investorFit。
+- consistency.checks 固定 4 项：financialMarket/teamProduct/painSolution/tractionBusinessModel。
+- consistency.conflicts 输出 0-4 条。
 - missingItems 输出 5-8 条。
 - redFlags 输出 0-6 条。
 - topIssues 恰好 3 条。
@@ -104,6 +127,11 @@ export function buildAnalyzePrompt(input: {
 - layer3 是场景动态层：
   - 比赛模式关注社会价值、规范性、答辩准备度
 - 融资模式关注增长天花板、资本效率、投资人关注点匹配度
+- consistency 是跨模块一致性层，要判断：
+  - 财务与市场是否互相支撑
+  - 团队能力与产品复杂度是否匹配
+  - 痛点与解决方案是否真正对应
+  - 牵引力与商业模式是否形成闭环
 - overall.topIssues 必须从三层问题里提炼出最关键的 3 个。
 - rewriteSuggestions 要能直接指导改稿，不要空泛。
 - 这次输出是给产品 demo 使用的，要求用户一眼能看出“哪里有问题、为什么有问题、先改什么”。

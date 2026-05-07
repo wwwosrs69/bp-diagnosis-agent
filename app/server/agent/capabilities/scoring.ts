@@ -1,4 +1,5 @@
 import {
+  CONSISTENCY_CHECKS,
   COMPETITION_DIMENSIONS,
   DOCUMENT_BASIC_DIMENSIONS,
   type AskResult,
@@ -19,6 +20,7 @@ import {
   type ScoredDimension,
   type Severity,
 } from '../../../shared/analysis';
+import { normalizeConsistency } from './consistency';
 
 const DEFAULT_MISSING_ITEMS = [
   '目标用户与客户画像',
@@ -264,6 +266,34 @@ export function normalizeAnalysis(raw: any, mode: AnalysisMode): AnalysisResult 
   const layer1 = normalizeLayer1(raw?.layer1);
   const layer2 = normalizeLayer2(raw?.layer2);
   const layer3 = normalizeLayer3(raw?.layer3, mode);
+  const consistency = normalizeConsistency(raw?.consistency, {
+    projectName: normalizeString(raw?.projectName, '未命名项目'),
+    oneLineVerdict: normalizeString(raw?.oneLineVerdict, '具备展示基础，但仍需继续打磨。'),
+    executiveSummary: normalizeString(raw?.executiveSummary, '已生成一版面向产品展示的结构化 BP 分析。'),
+    layer1,
+    layer2,
+    layer3,
+    consistency: {
+      score: 0,
+      summary: '',
+      checks: CONSISTENCY_CHECKS.map((item) => ({
+        key: item.key,
+        label: item.label,
+        score: 0,
+        summary: '',
+        isConsistent: true,
+      })),
+      conflicts: [],
+    },
+    overall: {
+      score: 0,
+      verdict: '',
+      scenarioVerdict: '',
+      topIssues: [],
+      rewriteSuggestions: [],
+      followUpQuestions: [],
+    },
+  });
   const overall = normalizeOverall(raw?.overall, layer1, layer2, layer3);
 
   return {
@@ -273,6 +303,7 @@ export function normalizeAnalysis(raw: any, mode: AnalysisMode): AnalysisResult 
     layer1,
     layer2,
     layer3,
+    consistency,
     overall,
   };
 }

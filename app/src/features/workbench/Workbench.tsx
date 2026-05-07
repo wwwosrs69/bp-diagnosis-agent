@@ -19,6 +19,8 @@ import type {
   AnalysisMode,
   AnalysisResult,
   AskResult,
+  ConsistencyCheck,
+  ConsistencyConflict,
   FollowUpTurn,
   Issue,
   RedFlag,
@@ -119,6 +121,33 @@ function RedFlagCard({ item }: { item: RedFlag; key?: string }) {
         {item.title}
       </div>
       <p className="text-sm leading-7 text-red-700/90">{item.detail}</p>
+    </div>
+  );
+}
+
+function ConsistencyCheckCard({ item }: { item: ConsistencyCheck }) {
+  return (
+    <div className="rounded-[20px] border border-[color:var(--line)] bg-white/80 p-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="text-sm font-semibold text-[color:var(--ink)]">{item.label}</div>
+        <div className="text-sm font-semibold text-[color:var(--ink-soft)]">{item.score}</div>
+      </div>
+      <ScoreBar score={item.score} />
+      <p className="mt-3 text-sm leading-7 text-[color:var(--ink-soft)]">{item.summary}</p>
+    </div>
+  );
+}
+
+function ConsistencyConflictCard({ item }: { item: ConsistencyConflict }) {
+  return (
+    <div className="rounded-[20px] border border-amber-200 bg-amber-50 p-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="text-sm font-semibold text-amber-800">{item.title}</div>
+        <span className={cn('rounded-full border px-2.5 py-1 text-[11px] font-semibold', severityClass[item.severity])}>
+          {severityLabel(item.severity)}
+        </span>
+      </div>
+      <p className="text-sm leading-7 text-amber-800/90">{item.detail}</p>
     </div>
   );
 }
@@ -506,6 +535,29 @@ export function Workbench() {
                         <IssueCard key={`${item.title}-${index}`} item={item} index={index} />
                       ))}
                     </div>
+                  </div>
+
+                  <div className="mt-5">
+                    <div className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">一致性检查</div>
+                    <div className="mb-3 rounded-[20px] border border-[color:var(--line)] bg-[color:var(--surface-soft)] p-4">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <div className="text-sm font-semibold text-[color:var(--ink)]">跨模块一致性</div>
+                        <div className="text-sm font-semibold text-[color:var(--ink-soft)]">{analysis.consistency.score}</div>
+                      </div>
+                      <p className="text-sm leading-7 text-[color:var(--ink-soft)]">{analysis.consistency.summary}</p>
+                    </div>
+                    <div className="space-y-3">
+                      {analysis.consistency.checks.map((item) => (
+                        <ConsistencyCheckCard item={item} />
+                      ))}
+                    </div>
+                    {analysis.consistency.conflicts.length ? (
+                      <div className="mt-4 space-y-3">
+                        {analysis.consistency.conflicts.map((item, index) => (
+                          <ConsistencyConflictCard item={item} />
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="mt-5">

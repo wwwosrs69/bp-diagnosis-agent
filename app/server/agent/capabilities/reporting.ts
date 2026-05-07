@@ -66,6 +66,23 @@ ${renderDimensionList(analysis.layer2.dimensions)}
 
 ${renderDimensionList(analysis.layer3.dimensions)}
 
+## 一致性检查
+
+- 分数：${analysis.consistency.score}
+- 总结：${analysis.consistency.summary}
+
+${analysis.consistency.checks
+  .map((item) => `- ${item.label}：${item.score}；${item.isConsistent ? '基本一致' : '存在明显张力'}\n  说明：${item.summary}`)
+  .join('\n')}
+
+### 一致性冲突
+
+${analysis.consistency.conflicts.length
+  ? analysis.consistency.conflicts
+      .map((item) => `- [${item.severity}] ${item.title}：${item.detail}`)
+      .join('\n')
+  : '- 暂未识别到明显跨模块冲突'}
+
 ## 综合判断
 
 - 总评：${analysis.overall.verdict}

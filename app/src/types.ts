@@ -6,6 +6,8 @@ export type {
   RedFlag,
   Issue,
   RewriteSuggestion,
+  ConsistencyCheck,
+  ConsistencyConflict,
   Layer1Result,
   Layer2Result,
   Layer3Result,

@@ -69,6 +69,29 @@ export interface RewriteSuggestion {
   evidence?: string[];
 }
 
+export type ConsistencyCheckKey =
+  | 'financialMarket'
+  | 'teamProduct'
+  | 'painSolution'
+  | 'tractionBusinessModel';
+
+export interface ConsistencyCheck {
+  key: ConsistencyCheckKey;
+  label: string;
+  score: number;
+  summary: string;
+  isConsistent: boolean;
+  evidence?: string[];
+}
+
+export interface ConsistencyConflict {
+  title: string;
+  severity: Severity;
+  detail: string;
+  relatedChecks: ConsistencyCheckKey[];
+  evidence?: string[];
+}
+
 export interface LayerScoreBlock {
   score: number;
   summary: string;
@@ -106,6 +129,12 @@ export interface AnalysisResult {
   layer1: Layer1Result;
   layer2: Layer2Result;
   layer3: Layer3Result;
+  consistency: {
+    score: number;
+    summary: string;
+    checks: ConsistencyCheck[];
+    conflicts: ConsistencyConflict[];
+  };
   overall: OverallResult;
 }
 
@@ -175,3 +204,10 @@ export const MODE_LABEL: Record<AnalysisMode, string> = {
   competition: '比赛模式',
   investment: '融资模式',
 };
+
+export const CONSISTENCY_CHECKS: Array<{ key: ConsistencyCheckKey; label: string }> = [
+  { key: 'financialMarket', label: '财务与市场一致性' },
+  { key: 'teamProduct', label: '团队与产品一致性' },
+  { key: 'painSolution', label: '痛点与方案一致性' },
+  { key: 'tractionBusinessModel', label: '牵引力与商业模式一致性' },
+];

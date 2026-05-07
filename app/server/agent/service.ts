@@ -8,6 +8,27 @@ import { appendFollowUpTurn, createSession, getSession } from './session-store';
 const ANALYZE_CHAR_LIMIT = 24000;
 const FOLLOW_UP_CHAR_LIMIT = 18000;
 
+export function parseModelJson(content: string) {
+  const trimmed = content.trim();
+
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced?.[1]) {
+      return JSON.parse(fenced[1].trim());
+    }
+
+    const firstBrace = trimmed.indexOf('{');
+    const lastBrace = trimmed.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    }
+
+    throw new Error('模型返回了无法解析的 JSON');
+  }
+}
+
 export function buildSourceWindow(sourceText: string): SourceWindow {
   return {
     sourceLength: sourceText.length,
@@ -33,7 +54,7 @@ export async function runAnalysis(input: {
     { role: 'user', content: buildAnalyzePrompt({ ...input, sourceWindow }) },
   ]);
 
-  const parsed = JSON.parse(content);
+  const parsed = parseModelJson(content);
   const analysis = normalizeAnalysis(parsed, input.mode);
   const session = createSession({
     fileName: input.fileName,
@@ -75,7 +96,7 @@ export async function runFollowUp(input: {
     },
   ]);
 
-  const parsed = JSON.parse(content);
+  const parsed = parseModelJson(content);
   const result = normalizeFollowUpResult(parsed);
   appendFollowUpTurn(session.id, {
     question: input.question,
