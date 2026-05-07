@@ -1,0 +1,24 @@
+.DS_Store
+.codex
+.playwright-cli/
+tmp/
+
+# Local secrets
+app/.env
+
+# Build and dependencies
+app/node_modules/
+app/dist/
+
+# Imported reference workspace and local-only skills
+extracted/
+skills/
+
+# Ephemeral run outputs
+artifacts/runs/
+
+# Local logs and sample assets
+LOG.md
+商业计划书.pdf
+reference/*.pdf
+reference/*.rar

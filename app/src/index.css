@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --bg: #f3efe7;
+  --surface: rgba(255, 251, 245, 0.84);
+  --surface-soft: #f7f1e5;
+  --line: rgba(126, 102, 76, 0.18);
+  --line-strong: rgba(95, 72, 48, 0.34);
+  --ink: #251f19;
+  --ink-soft: #5f5142;
+  --ink-muted: #8a7864;
+  --paper: #fffaf2;
+  --accent: #efd8b4;
+  --accent-strong: #d7b37e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+  background:
+    radial-gradient(circle at top left, rgba(255, 246, 226, 0.96) 0%, rgba(243, 237, 225, 0.92) 35%, rgba(240, 232, 221, 1) 100%);
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+}
+
+textarea {
+  field-sizing: content;
+}
+
+::selection {
+  background: rgba(140, 111, 78, 0.18);
+}
