@@ -49,8 +49,12 @@ The product direction comes from the `0503` meeting:
   durable architecture decisions
 - `docs/exec-plans/`
   active and completed work plans
+- `docs/references/`
+  meeting notes and distilled product references
 - `reference/`
-  supporting BP analysis materials
+  broader research material and imported reference projects
+- `samples/`
+  local-only sample BP inputs for manual validation
 
 ## Commands
 
@@ -89,5 +93,5 @@ PORT=3001
 
 - three-layer contract is implemented
 - workbench UI is in place
-- real DeepSeek smoke checks have already been run against the local sample BP
+- real DeepSeek smoke checks have already been run against a local sample BP under `samples/local/`
 - the backend has been modularized into agent capabilities

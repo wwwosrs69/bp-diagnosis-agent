@@ -14,9 +14,9 @@ The product direction has already moved beyond a generic analysis page. The real
 - `app/shared/analysis.ts` already defines a shared three-layer contract.
 - The frontend has been restructured toward a workbench-style control surface and now preserves follow-up history within the current session.
 - The backend now supports `/api/analyze`, `/api/ask`, and `/api/report` through modular agent capability files instead of a monolithic server file.
-- Real DeepSeek-backed smoke validation has succeeded against the sample `商业计划书.pdf`.
+- Real DeepSeek-backed smoke validation has succeeded against the local sample BP in `samples/local/`.
 - Repo-level harness files now exist, including architecture, planning, quality, reliability, and security docs.
-- A repo-local meeting summary has been added under `docs/references/meeting-0503-summary.md`.
+- A repo-local meeting summary has been added under `docs/references/meeting-2026-05-03-summary.md`.
 
 ## Plan
 

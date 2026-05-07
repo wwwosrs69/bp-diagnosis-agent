@@ -17,7 +17,7 @@ This repository contains an agent-first MVP for BP diagnosis. The product is not
 - Shared reasoning contract:
   `app/shared/analysis.ts` is the source of truth for the three-layer diagnosis schema shared by frontend and backend.
 - Inputs and references:
-  meeting notes, `reference/` materials, and local sample BP files at repo root define product intent and validation data.
+  meeting notes under `docs/references/`, research under `reference/`, and local sample BP files under `samples/local/` define product intent and validation data.
 - Validation and artifacts:
   smoke evidence, screenshots, and run outputs belong under `artifacts/`.
 

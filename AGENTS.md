@@ -31,7 +31,8 @@ This repository is operated as an AI-first workspace for the `BP Analyzer MVP`.
 - [docs/SECURITY.md](/Users/leixiang/Desktop/BID/docs/SECURITY.md)
 - [docs/exec-plans/active/](/Users/leixiang/Desktop/BID/docs/exec-plans/active/)
 - [docs/exec-plans/completed/](/Users/leixiang/Desktop/BID/docs/exec-plans/completed/)
+- [docs/references/](/Users/leixiang/Desktop/BID/docs/references/)
 - [artifacts/README.md](/Users/leixiang/Desktop/BID/artifacts/README.md)
+- [reference/README.md](/Users/leixiang/Desktop/BID/reference/README.md)
+- [samples/README.md](/Users/leixiang/Desktop/BID/samples/README.md)
 - `app/`
-- `reference/`
-- `商业计划书.pdf`
