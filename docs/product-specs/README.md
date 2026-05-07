@@ -55,3 +55,7 @@ The MVP should support:
 - should PDF preview become part of the next MVP milestone
 - should report export remain markdown-first or move to styled PDF
 - whether the next new scene should be CVC / strategic investment or something else
+
+## Tracking docs
+
+- [Meeting goal gap checklist](./meeting-goal-gap-checklist.md)

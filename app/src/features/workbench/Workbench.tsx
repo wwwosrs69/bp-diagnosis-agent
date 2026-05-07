@@ -518,6 +518,8 @@ function EmptyState({
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   mobileView: 'document' | 'analysis';
 }) {
+  const pendingSections = ['综合判断', '商业维度评分', '批注与建议', '红旗与缺失项', '一致性检查', '关注点与提问'];
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
       <Panel className={cn('overflow-hidden rounded-[20px] lg:rounded-[24px]', mobileView !== 'document' ? 'hidden lg:block' : '')}>
@@ -528,19 +530,52 @@ function EmptyState({
           </div>
         </div>
 
-        <div className="bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
-          <div className="mx-auto max-w-[820px] border border-[color:var(--line)] bg-white px-6 py-8 shadow-[0_16px_40px_rgba(15,23,42,0.06)] sm:px-10">
-            <div className="h-8 w-44 bg-[color:var(--line-soft)]" />
-            <div className="mt-10 space-y-5">
-              <div className="h-5 w-36 bg-[color:var(--line-soft)]" />
-              <div className="h-4 w-full bg-[color:var(--line-soft)]" />
-              <div className="h-4 w-5/6 bg-[color:var(--line-soft)]" />
+        <div className="border-b border-[color:var(--line)] bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
+          <div className="mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
+            <div className="border-b border-[color:var(--line)] px-6 py-4 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">
+              Document
             </div>
-            <div className="mt-12 space-y-5">
-              <div className="h-5 w-36 bg-[color:var(--line-soft)]" />
-              <div className="grid gap-5 md:grid-cols-2">
-                <div className="h-48 bg-[linear-gradient(180deg,#f5f7fa_0%,#eef3fb_100%)]" />
-                <div className="h-48 bg-[linear-gradient(180deg,#f5f7fa_0%,#eef3fb_100%)]" />
+            <div className="min-h-[560px] px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[680px]">
+              <div className="border-b border-[color:var(--line-soft)] pb-8">
+                <div className="text-[30px] font-semibold tracking-tight text-[color:var(--ink)] sm:text-[36px]">上传 BP</div>
+                <div className="mt-3 h-[1px] w-28 bg-[color:var(--line-soft)]" />
+                <label className="mt-6 inline-flex cursor-pointer items-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)]">
+                  <Upload size={15} />
+                  选择文件
+                  <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={onFileChange} />
+                </label>
+                <div className="mt-4 text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">pdf / docx / txt / md</div>
+              </div>
+
+              <div className="space-y-10 pt-8">
+                <section>
+                  <div className="h-7 w-44 bg-[color:var(--line-soft)]" />
+                  <div className="mt-5 space-y-3">
+                    <div className="h-3.5 w-full bg-[color:var(--line-soft)]" />
+                    <div className="h-3.5 w-[92%] bg-[color:var(--line-soft)]" />
+                    <div className="h-3.5 w-[76%] bg-[color:var(--line-soft)]" />
+                  </div>
+                </section>
+
+                <section>
+                  <div className="h-6 w-36 bg-[color:var(--line-soft)]" />
+                  <div className="mt-5 grid gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(220px,0.85fr)]">
+                    <div className="h-56 bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
+                    <div className="grid gap-4">
+                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
+                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <div className="h-6 w-32 bg-[color:var(--line-soft)]" />
+                  <div className="mt-5 space-y-3">
+                    <div className="h-3.5 w-full bg-[color:var(--line-soft)]" />
+                    <div className="h-3.5 w-[94%] bg-[color:var(--line-soft)]" />
+                    <div className="h-3.5 w-[81%] bg-[color:var(--line-soft)]" />
+                  </div>
+                </section>
               </div>
             </div>
           </div>
@@ -549,29 +584,29 @@ function EmptyState({
 
       <div className={cn('space-y-4', mobileView !== 'analysis' ? 'hidden lg:block' : '')}>
         <Panel className="overflow-hidden rounded-[20px] lg:rounded-[24px]">
-          <div className="border-b border-[color:var(--line)] px-5 py-4">
+          <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-4">
             <div className="text-sm font-semibold text-[color:var(--ink)]">分析侧栏</div>
+            <div className="text-sm text-[color:var(--ink-muted)]">待生成</div>
           </div>
-          <div className="px-5 py-5">
-            <label className="inline-flex cursor-pointer items-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)]">
-              <Upload size={15} />
-              上传文档
-              <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={onFileChange} />
-            </label>
-            <div className="mt-5 border-t border-[color:var(--line)] pt-4">
-              <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">诊断摘要</div>
-              <div className="mt-3 space-y-3">
-                <div className="h-5 w-28 bg-[color:var(--line-soft)]" />
-                <div className="h-4 w-full bg-[color:var(--line-soft)]" />
-                <div className="h-4 w-4/5 bg-[color:var(--line-soft)]" />
+          <div>
+            {pendingSections.map((title, index) => (
+              <div
+                key={title}
+                className={cn(
+                  'flex items-center justify-between gap-4 px-5 py-4',
+                  index === 0 ? '' : 'border-t border-[color:var(--line)]',
+                )}
+              >
+                <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
+                <div className="text-sm font-medium text-[color:var(--ink-muted)]">--</div>
               </div>
-            </div>
-            <div className="mt-5 border-t border-[color:var(--line)] pt-4">
-              <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">商业维度</div>
-              <div className="mt-4 h-48 bg-[radial-gradient(circle_at_center,rgba(34,94,230,0.18),transparent_58%),linear-gradient(180deg,#f8fafe_0%,#f1f5fb_100%)]" />
-            </div>
-            <div className="mt-5 border-t border-[color:var(--line)] pt-4 text-sm leading-6 text-[color:var(--ink-soft)]">
-              等待上传文档后生成诊断视角。
+            ))}
+            <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
+              <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">Mode</div>
+              <div className="mt-2 flex items-center gap-2 text-sm text-[color:var(--ink-soft)]">
+                <span className="rounded-full bg-white px-2.5 py-1 font-medium text-[color:var(--ink)]">比赛模式</span>
+                <span className="rounded-full bg-white px-2.5 py-1 font-medium text-[color:var(--ink)]">融资模式</span>
+              </div>
             </div>
           </div>
         </Panel>
@@ -657,9 +692,9 @@ function DocumentPane({
           <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">{MODE_COPY[mode].title}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">分析窗口</div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">分析字数</div>
           <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">
-            {sourceWindow ? `${sourceWindow.analyzedChars} / ${sourceWindow.sourceLength}` : '待分析'}
+            {sourceWindow ? `${sourceWindow.analyzedChars} / ${sourceWindow.sourceLength}` : '未生成'}
           </div>
         </div>
       </div>
@@ -1009,6 +1044,7 @@ export function Workbench() {
       }),
     [fileName, mode, sourceText],
   );
+  const hasDocument = Boolean(fileName || sourceText.trim());
   const staleAnalysis = useMemo(
     () => Boolean(analysis) && isAnalysisSnapshotStale(analysisSnapshot, currentSnapshot),
     [analysis, analysisSnapshot, currentSnapshot],
@@ -1245,7 +1281,7 @@ export function Workbench() {
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <ModeTabs mode={mode} onChange={handleModeChange} disabled={!availability.canSwitchMode} />
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <div className="flex flex-wrap gap-2">
               <label
                 className={cn(
                   'inline-flex items-center gap-2 border border-[color:var(--line)] px-4 py-2.5 text-sm font-medium',
@@ -1254,34 +1290,38 @@ export function Workbench() {
                     : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
                 )}
               >
-                <RefreshCw size={15} />
-                上传新版
+                <Upload size={15} />
+                上传 BP
                 <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} disabled={!availability.canUploadFile} />
               </label>
-              <button
-                type="button"
-                onClick={handleAnalyze}
-                disabled={!availability.canAnalyze}
-                className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {status === 'idle' ? <Search size={15} /> : <LoaderCircle size={15} className="animate-spin" />}
-                {status === 'idle' ? '开始分析' : getStatusLabel(status)}
-              </button>
-              <button
-                type="button"
-                onClick={handleDownload}
-                disabled={!availability.canDownload}
-                className={cn(
-                  'col-span-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition sm:col-auto',
-                  availability.canDownload
-                    ? 'bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)]'
-                    : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
-                  'disabled:cursor-not-allowed disabled:opacity-100',
-                )}
-              >
-                <Download size={15} />
-                下载报告
-              </button>
+              {hasDocument ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleAnalyze}
+                    disabled={!availability.canAnalyze}
+                    className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {status === 'idle' ? <Search size={15} /> : <LoaderCircle size={15} className="animate-spin" />}
+                    {status === 'idle' ? '开始分析' : getStatusLabel(status)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={!availability.canDownload}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
+                      availability.canDownload
+                        ? 'bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)]'
+                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
+                      'disabled:cursor-not-allowed disabled:opacity-100',
+                    )}
+                  >
+                    <Download size={15} />
+                    下载报告
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
         </div>
@@ -1295,7 +1335,7 @@ export function Workbench() {
           </div>
         ) : null}
 
-        {!fileName && !sourceText ? (
+        {!hasDocument ? (
           <EmptyState onFileChange={handleFileChange} mobileView={mobileView} />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]">
