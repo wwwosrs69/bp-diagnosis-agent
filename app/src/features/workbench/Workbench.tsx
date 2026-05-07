@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -29,7 +29,13 @@ import type {
 import { Panel } from '../../components/Panel';
 import { ScoreBar } from '../../components/ScoreBar';
 import { LAYER_COPY, MODE_COPY } from './config';
-import { createAnalysisSnapshot, getDefaultSidebarSections, isAnalysisSnapshotStale, type AnalysisSnapshot } from './state';
+import {
+  createAnalysisSnapshot,
+  getDefaultSidebarSections,
+  isAnalysisSnapshotStale,
+  shouldApplyAsyncResult,
+  type AnalysisSnapshot,
+} from './state';
 
 const LAYER_ORDER = ['layer1', 'layer2', 'layer3'] as const;
 
@@ -966,6 +972,10 @@ export function Workbench() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
   const [analysisSnapshot, setAnalysisSnapshot] = useState<AnalysisSnapshot | null>(null);
+  const readRequestIdRef = useRef(0);
+  const analyzeRequestIdRef = useRef(0);
+  const askRequestIdRef = useRef(0);
+  const contextVersionRef = useRef(0);
 
   const isBusy = status !== 'idle';
   const currentSnapshot = useMemo(
@@ -988,9 +998,31 @@ export function Workbench() {
     };
   }, [previewUrl]);
 
+  function bumpContextVersion() {
+    contextVersionRef.current += 1;
+    readRequestIdRef.current += 1;
+    analyzeRequestIdRef.current += 1;
+    askRequestIdRef.current += 1;
+    return contextVersionRef.current;
+  }
+
+  function invalidateAnalysisState() {
+    setSessionId(null);
+    setAnalysis(null);
+    setAnalysisSnapshot(null);
+    setFollowUpHistory([]);
+    setSourceWindow(null);
+    setQuestion('');
+    setActiveLayer('layer1');
+  }
+
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    event.target.value = '';
+    const requestContextVersion = bumpContextVersion();
+    const requestId = readRequestIdRef.current + 1;
+    readRequestIdRef.current = requestId;
 
     const lowerName = file.name.toLowerCase();
     const nextPreviewUrl = lowerName.endsWith('.pdf') ? URL.createObjectURL(file) : null;
@@ -1001,15 +1033,9 @@ export function Workbench() {
 
     setStatus('reading');
     setError('');
-    setSessionId(null);
-    setAnalysis(null);
-    setAnalysisSnapshot(null);
-    setFollowUpHistory([]);
-    setSourceWindow(null);
-    setQuestion('');
+    invalidateAnalysisState();
     setFileName(file.name);
     setSourceText('');
-    setActiveLayer('layer1');
     setMobileView('document');
     setPreviewKind(lowerName.endsWith('.pdf') ? 'pdf' : 'text');
     setPreviewUrl(nextPreviewUrl);
@@ -1017,25 +1043,40 @@ export function Workbench() {
 
     try {
       const text = trimText(await readFileAsText(file));
+      if (
+        !shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: readRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        return;
+      }
       setSourceText(text);
       setStatus('idle');
     } catch (err) {
-      setStatus('idle');
-      setError(err instanceof Error ? err.message : '文件解析失败');
+      if (
+        shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: readRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        setStatus('idle');
+        setError(err instanceof Error ? err.message : '文件解析失败');
+      }
     }
   }
 
   function handleModeChange(nextMode: AnalysisMode) {
     if (nextMode === mode) return;
 
+    bumpContextVersion();
+    setStatus('idle');
     setMode(nextMode);
-    setSessionId(null);
-    setAnalysis(null);
-    setAnalysisSnapshot(null);
-    setFollowUpHistory([]);
-    setSourceWindow(null);
-    setQuestion('');
-    setActiveLayer('layer1');
+    invalidateAnalysisState();
     setError('');
   }
 
@@ -1047,16 +1088,30 @@ export function Workbench() {
 
     setStatus('analyzing');
     setError('');
+    const requestId = analyzeRequestIdRef.current + 1;
+    analyzeRequestIdRef.current = requestId;
+    const requestContextVersion = contextVersionRef.current;
+    const requestSnapshot = currentSnapshot;
 
     try {
       const result = await analyzeDocument({
-        fileName: fileName || '未命名文件',
-        mode,
-        sourceText,
+        fileName: requestSnapshot.fileName,
+        mode: requestSnapshot.mode,
+        sourceText: requestSnapshot.sourceText,
       });
+      if (
+        !shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: analyzeRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        return;
+      }
       setSessionId(result.sessionId);
       setAnalysis(result.analysis);
-      setAnalysisSnapshot(currentSnapshot);
+      setAnalysisSnapshot(requestSnapshot);
       setFollowUpHistory([]);
       setSourceWindow(result.sourceWindow);
       setActiveLayer('layer1');
@@ -1074,12 +1129,25 @@ export function Workbench() {
     const currentQuestion = question.trim();
     setStatus('asking');
     setError('');
+    const requestId = askRequestIdRef.current + 1;
+    askRequestIdRef.current = requestId;
+    const requestContextVersion = contextVersionRef.current;
 
     try {
       const result = await askFollowUp({
         sessionId,
         question: currentQuestion,
       });
+      if (
+        !shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: askRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        return;
+      }
       setFollowUpHistory((history) => [
         ...history,
         {
@@ -1184,7 +1252,13 @@ export function Workbench() {
                 previewUrl={previewUrl}
                 showEditor={showEditor}
                 onToggleEditor={() => setShowEditor((value) => !value)}
-                onSourceChange={setSourceText}
+                onSourceChange={(value) => {
+                  bumpContextVersion();
+                  if (status === 'analyzing' || status === 'asking') {
+                    setStatus('idle');
+                  }
+                  setSourceText(value);
+                }}
                 sourceWindow={sourceWindow}
                 staleAnalysis={staleAnalysis}
               />

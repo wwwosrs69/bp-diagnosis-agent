@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAnalysisSnapshot, getDefaultSidebarSections, isAnalysisSnapshotStale } from '../src/features/workbench/state.ts';
+import { createAnalysisSnapshot, getDefaultSidebarSections, isAnalysisSnapshotStale, shouldApplyAsyncResult } from '../src/features/workbench/state.ts';
 import type { AnalysisResult } from '../shared/analysis.ts';
+import { createRetryableLoader } from '../src/lib.ts';
 
 test('analysis snapshot stays fresh only when file, mode, and text are unchanged', () => {
   const snapshot = createAnalysisSnapshot({
@@ -89,4 +90,52 @@ test('sidebar defaults keep secondary sections collapsed when no risks are detec
     showLayerDetails: false,
     showRisks: false,
   });
+});
+
+test('async results only apply when request and context both still match', () => {
+  assert.equal(
+    shouldApplyAsyncResult({
+      requestId: 3,
+      latestRequestId: 3,
+      requestContextVersion: 7,
+      latestContextVersion: 7,
+    }),
+    true,
+  );
+
+  assert.equal(
+    shouldApplyAsyncResult({
+      requestId: 2,
+      latestRequestId: 3,
+      requestContextVersion: 7,
+      latestContextVersion: 7,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldApplyAsyncResult({
+      requestId: 3,
+      latestRequestId: 3,
+      requestContextVersion: 6,
+      latestContextVersion: 7,
+    }),
+    false,
+  );
+});
+
+test('retryable loader retries after a rejected attempt', async () => {
+  let attempts = 0;
+  const loader = createRetryableLoader(async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      throw new Error('first load failed');
+    }
+    return 'ok';
+  });
+
+  await assert.rejects(() => loader(), /first load failed/);
+  await assert.doesNotReject(() => loader());
+  assert.equal(await loader(), 'ok');
+  assert.equal(attempts, 2);
 });

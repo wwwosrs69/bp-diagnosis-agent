@@ -1,20 +1,30 @@
-let mammothModulePromise: Promise<typeof import('mammoth')> | null = null;
-let pdfModulePromise: Promise<typeof import('pdfjs-dist')> | null = null;
-let pdfWorkerPromise: Promise<string> | null = null;
+export function createRetryableLoader<T>(load: () => Promise<T>) {
+  let pending: Promise<T> | null = null;
 
-async function loadMammoth() {
-  mammothModulePromise ??= import('mammoth');
-  return await mammothModulePromise;
+  return async () => {
+    if (!pending) {
+      pending = load().catch((error) => {
+        pending = null;
+        throw error;
+      });
+    }
+
+    return await pending;
+  };
 }
 
-async function loadPdfJs() {
-  pdfModulePromise ??= import('pdfjs-dist');
-  pdfWorkerPromise ??= import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((module) => module.default);
+const loadMammoth = createRetryableLoader(() => import('mammoth'));
 
-  const [pdfjsLib, workerSrc] = await Promise.all([pdfModulePromise, pdfWorkerPromise]);
+const loadPdfModule = createRetryableLoader(() => import('pdfjs-dist'));
+const loadPdfWorker = createRetryableLoader(() =>
+  import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((module) => module.default),
+);
+
+const loadPdfJs = createRetryableLoader(async () => {
+  const [pdfjsLib, workerSrc] = await Promise.all([loadPdfModule(), loadPdfWorker()]);
   pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
   return pdfjsLib;
-}
+});
 
 export function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ');
