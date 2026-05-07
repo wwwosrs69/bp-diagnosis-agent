@@ -1,5 +1,7 @@
 import type { AnalysisMode, AnalysisResult } from '../../types';
 
+export type WorkbenchStatus = 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
+
 export interface AnalysisSnapshot {
   fileName: string;
   sourceText: string;
@@ -48,4 +50,33 @@ export function getDefaultSidebarSections(analysis: Pick<AnalysisResult, 'layer1
     showLayerDetails: false,
     showRisks: hasMissingItems || hasRedFlags || hasBlocker,
   };
+}
+
+export function getWorkbenchAvailability(input: {
+  status: WorkbenchStatus;
+  hasSourceText: boolean;
+  hasAnalysis: boolean;
+  staleAnalysis: boolean;
+  hasQuestion: boolean;
+}) {
+  const isBusy = input.status !== 'idle';
+
+  return {
+    isBusy,
+    canUploadFile: !isBusy,
+    canSwitchMode: !isBusy,
+    canAnalyze: !isBusy && input.hasSourceText,
+    canDownload: !isBusy && input.hasAnalysis && !input.staleAnalysis,
+    canPrepareFollowUp: !isBusy && input.hasAnalysis && !input.staleAnalysis,
+    canAsk: !isBusy && input.hasAnalysis && !input.staleAnalysis && input.hasQuestion,
+    canEditSource: !isBusy,
+  };
+}
+
+export function getStatusLabel(status: WorkbenchStatus) {
+  if (status === 'reading') return '解析中';
+  if (status === 'analyzing') return '分析中';
+  if (status === 'asking') return '追问中';
+  if (status === 'downloading') return '导出中';
+  return '待操作';
 }

@@ -32,6 +32,8 @@ import { LAYER_COPY, MODE_COPY } from './config';
 import {
   createAnalysisSnapshot,
   getDefaultSidebarSections,
+  getStatusLabel,
+  getWorkbenchAvailability,
   isAnalysisSnapshotStale,
   shouldApplyAsyncResult,
   type AnalysisSnapshot,
@@ -89,9 +91,11 @@ function splitDocument(sourceText: string) {
 function ModeTabs({
   mode,
   onChange,
+  disabled,
 }: {
   mode: AnalysisMode;
   onChange: (next: AnalysisMode) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="inline-flex w-full rounded-[18px] border border-[color:var(--line)] bg-white p-1 lg:w-auto lg:rounded-2xl">
@@ -102,8 +106,9 @@ function ModeTabs({
             key={item}
             type="button"
             onClick={() => onChange(item)}
+            disabled={disabled}
             className={cn(
-              'flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-semibold transition lg:flex-none',
+              'flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 lg:flex-none',
               active ? 'bg-[color:var(--brand-soft)] text-[color:var(--brand-strong)]' : 'text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]',
             )}
           >
@@ -413,19 +418,33 @@ function FollowUpPanel({
   question,
   onQuestionChange,
   onAsk,
-  isBusy,
+  status,
   disabledReason,
+  canPrepareFollowUp,
+  canAsk,
   followUpHistory,
 }: {
   analysis: AnalysisResult;
   question: string;
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
-  isBusy: boolean;
+  status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
   disabledReason?: string;
+  canPrepareFollowUp: boolean;
+  canAsk: boolean;
   followUpHistory: FollowUpTurn[];
 }) {
-  const isDisabled = isBusy || Boolean(disabledReason) || !question.trim();
+  const canEditQuestion = canPrepareFollowUp;
+  const isSubmitDisabled = !canAsk;
+  const isAsking = status === 'asking';
+  const placeholder =
+    status === 'reading'
+      ? '文档解析中，完成后可继续追问'
+      : status === 'analyzing'
+        ? '分析进行中，完成后可继续追问'
+        : status === 'downloading'
+          ? '报告导出中，完成后可继续追问'
+          : '继续追问更具体的问题';
 
   return (
     <div className="border-t border-[color:var(--line)]">
@@ -442,7 +461,8 @@ function FollowUpPanel({
             key={`${item}-${index}`}
             type="button"
             onClick={() => onQuestionChange(item)}
-            className="flex w-full items-start gap-3 border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-3 text-left text-sm text-[color:var(--ink)] transition hover:border-[color:var(--brand)]"
+            disabled={!canPrepareFollowUp}
+            className="flex w-full items-start gap-3 border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-3 text-left text-sm text-[color:var(--ink)] transition hover:border-[color:var(--brand)] disabled:cursor-not-allowed disabled:opacity-55"
           >
             <span className="font-semibold text-[color:var(--brand)]">{index + 1}</span>
             <span>{item}</span>
@@ -452,17 +472,21 @@ function FollowUpPanel({
         <textarea
           value={question}
           onChange={(event) => onQuestionChange(event.target.value)}
-          placeholder="继续追问更具体的问题"
-          className="h-28 w-full resize-none border border-[color:var(--line)] bg-white px-4 py-4 text-sm leading-7 text-[color:var(--ink)] outline-none transition focus:border-[color:var(--brand)]"
+          placeholder={placeholder}
+          readOnly={!canEditQuestion}
+          className={cn(
+            'h-28 w-full resize-none border border-[color:var(--line)] px-4 py-4 text-sm leading-7 text-[color:var(--ink)] outline-none transition',
+            canEditQuestion ? 'bg-white focus:border-[color:var(--brand)]' : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+          )}
         />
 
         <button
           type="button"
           onClick={onAsk}
-          disabled={isDisabled}
+          disabled={isSubmitDisabled}
           className="inline-flex items-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {isBusy ? <LoaderCircle size={15} className="animate-spin" /> : <ArrowRight size={15} />}
+          {isAsking ? <LoaderCircle size={15} className="animate-spin" /> : <ArrowRight size={15} />}
           发起追问
         </button>
 
@@ -489,11 +513,9 @@ function FollowUpPanel({
 
 function EmptyState({
   onFileChange,
-  error,
   mobileView,
 }: {
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  error: string;
   mobileView: 'document' | 'analysis';
 }) {
   return (
@@ -553,15 +575,6 @@ function EmptyState({
             </div>
           </div>
         </Panel>
-
-        {error ? (
-          <div className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <div className="flex items-start gap-2">
-              <AlertCircle size={16} className="mt-0.5 shrink-0" />
-              {error}
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   );
@@ -578,6 +591,7 @@ function DocumentPane({
   onSourceChange,
   sourceWindow,
   staleAnalysis,
+  sourceEditable,
 }: {
   fileName: string;
   mode: AnalysisMode;
@@ -589,6 +603,7 @@ function DocumentPane({
   onSourceChange: (value: string) => void;
   sourceWindow: SourceWindow | null;
   staleAnalysis: boolean;
+  sourceEditable: boolean;
 }) {
   const deferredText = useDeferredValue(sourceText);
   const sections = useMemo(() => splitDocument(deferredText), [deferredText]);
@@ -603,7 +618,8 @@ function DocumentPane({
         <button
           type="button"
           onClick={onToggleEditor}
-          className="text-sm font-medium text-[color:var(--brand)] transition hover:text-[color:var(--brand-strong)]"
+          disabled={!sourceEditable}
+          className="text-sm font-medium text-[color:var(--brand)] transition hover:text-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:text-[color:var(--ink-muted)]"
         >
           {showEditor ? '收起文本' : '编辑文本'}
         </button>
@@ -660,6 +676,7 @@ function DocumentPane({
             value={sourceText}
             onChange={(event) => onSourceChange(event.target.value)}
             placeholder="上传后可直接修正文案、删掉噪音页或补上下文。"
+            readOnly={!sourceEditable}
             className="h-[260px] w-full resize-none border border-[color:var(--line)] bg-white px-4 py-4 text-sm leading-7 text-[color:var(--ink)] outline-none transition focus:border-[color:var(--brand)]"
           />
         </div>
@@ -676,8 +693,10 @@ function AnalysisPane({
   question,
   onQuestionChange,
   onAsk,
-  isAsking,
+  status,
   staleAnalysis,
+  canPrepareFollowUp,
+  canAsk,
   followUpHistory,
 }: {
   mode: AnalysisMode;
@@ -687,8 +706,10 @@ function AnalysisPane({
   question: string;
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
-  isAsking: boolean;
+  status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
   staleAnalysis: boolean;
+  canPrepareFollowUp: boolean;
+  canAsk: boolean;
   followUpHistory: FollowUpTurn[];
 }) {
   const layerDimensions = useMemo(() => {
@@ -944,8 +965,10 @@ function AnalysisPane({
               question={question}
               onQuestionChange={onQuestionChange}
               onAsk={onAsk}
-              isBusy={isAsking}
+              status={status}
               disabledReason={staleAnalysis ? '文档已修改，需重新分析后才能继续追问。' : undefined}
+              canPrepareFollowUp={canPrepareFollowUp}
+              canAsk={canAsk}
               followUpHistory={followUpHistory}
             />
           </>
@@ -977,7 +1000,6 @@ export function Workbench() {
   const askRequestIdRef = useRef(0);
   const contextVersionRef = useRef(0);
 
-  const isBusy = status !== 'idle';
   const currentSnapshot = useMemo(
     () =>
       createAnalysisSnapshot({
@@ -990,6 +1012,17 @@ export function Workbench() {
   const staleAnalysis = useMemo(
     () => Boolean(analysis) && isAnalysisSnapshotStale(analysisSnapshot, currentSnapshot),
     [analysis, analysisSnapshot, currentSnapshot],
+  );
+  const availability = useMemo(
+    () =>
+      getWorkbenchAvailability({
+        status,
+        hasSourceText: Boolean(sourceText.trim()),
+        hasAnalysis: Boolean(analysis),
+        staleAnalysis,
+        hasQuestion: Boolean(question.trim()),
+      }),
+    [analysis, question, sourceText, staleAnalysis, status],
   );
 
   useEffect(() => {
@@ -1021,8 +1054,7 @@ export function Workbench() {
     if (!file) return;
     event.target.value = '';
     const requestContextVersion = bumpContextVersion();
-    const requestId = readRequestIdRef.current + 1;
-    readRequestIdRef.current = requestId;
+    const requestId = readRequestIdRef.current;
 
     const lowerName = file.name.toLowerCase();
     const nextPreviewUrl = lowerName.endsWith('.pdf') ? URL.createObjectURL(file) : null;
@@ -1072,6 +1104,7 @@ export function Workbench() {
 
   function handleModeChange(nextMode: AnalysisMode) {
     if (nextMode === mode) return;
+    if (!availability.canSwitchMode) return;
 
     bumpContextVersion();
     setStatus('idle');
@@ -1088,8 +1121,7 @@ export function Workbench() {
 
     setStatus('analyzing');
     setError('');
-    const requestId = analyzeRequestIdRef.current + 1;
-    analyzeRequestIdRef.current = requestId;
+    const requestId = ++analyzeRequestIdRef.current;
     const requestContextVersion = contextVersionRef.current;
     const requestSnapshot = currentSnapshot;
 
@@ -1118,8 +1150,17 @@ export function Workbench() {
       setMobileView('analysis');
       setStatus('idle');
     } catch (err) {
-      setStatus('idle');
-      setError(err instanceof Error ? err.message : '分析失败');
+      if (
+        shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: analyzeRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        setStatus('idle');
+        setError(err instanceof Error ? err.message : '分析失败');
+      }
     }
   }
 
@@ -1129,8 +1170,7 @@ export function Workbench() {
     const currentQuestion = question.trim();
     setStatus('asking');
     setError('');
-    const requestId = askRequestIdRef.current + 1;
-    askRequestIdRef.current = requestId;
+    const requestId = ++askRequestIdRef.current;
     const requestContextVersion = contextVersionRef.current;
 
     try {
@@ -1160,8 +1200,17 @@ export function Workbench() {
       setStatus('idle');
       setMobileView('analysis');
     } catch (err) {
-      setStatus('idle');
-      setError(err instanceof Error ? err.message : '追问失败');
+      if (
+        shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: askRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        setStatus('idle');
+        setError(err instanceof Error ? err.message : '追问失败');
+      }
     }
   }
 
@@ -1195,29 +1244,36 @@ export function Workbench() {
           </div>
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <ModeTabs mode={mode} onChange={handleModeChange} />
+            <ModeTabs mode={mode} onChange={handleModeChange} disabled={!availability.canSwitchMode} />
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <label className="inline-flex cursor-pointer items-center gap-2 border border-[color:var(--line)] bg-white px-4 py-2.5 text-sm font-medium text-[color:var(--ink)]">
+              <label
+                className={cn(
+                  'inline-flex items-center gap-2 border border-[color:var(--line)] px-4 py-2.5 text-sm font-medium',
+                  availability.canUploadFile
+                    ? 'cursor-pointer bg-white text-[color:var(--ink)]'
+                    : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+                )}
+              >
                 <RefreshCw size={15} />
                 上传新版
-                <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} />
+                <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} disabled={!availability.canUploadFile} />
               </label>
               <button
                 type="button"
                 onClick={handleAnalyze}
-                disabled={isBusy || !sourceText.trim()}
+                disabled={!availability.canAnalyze}
                 className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {status === 'reading' || status === 'analyzing' ? <LoaderCircle size={15} className="animate-spin" /> : <Search size={15} />}
-                {status === 'reading' ? '解析中' : status === 'analyzing' ? '分析中' : '开始分析'}
+                {status === 'idle' ? <Search size={15} /> : <LoaderCircle size={15} className="animate-spin" />}
+                {status === 'idle' ? '开始分析' : getStatusLabel(status)}
               </button>
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={isBusy || !analysis || staleAnalysis}
+                disabled={!availability.canDownload}
                 className={cn(
                   'col-span-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition sm:col-auto',
-                  analysis && !staleAnalysis
+                  availability.canDownload
                     ? 'bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)]'
                     : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
                   'disabled:cursor-not-allowed disabled:opacity-100',
@@ -1240,7 +1296,7 @@ export function Workbench() {
         ) : null}
 
         {!fileName && !sourceText ? (
-          <EmptyState onFileChange={handleFileChange} error={error} mobileView={mobileView} />
+          <EmptyState onFileChange={handleFileChange} mobileView={mobileView} />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]">
             <section className={cn(mobileView !== 'document' ? 'hidden lg:block' : '')}>
@@ -1257,10 +1313,12 @@ export function Workbench() {
                   if (status === 'analyzing' || status === 'asking') {
                     setStatus('idle');
                   }
+                  setError('');
                   setSourceText(value);
                 }}
                 sourceWindow={sourceWindow}
                 staleAnalysis={staleAnalysis}
+                sourceEditable={availability.canEditSource}
               />
 
               {sourceWindow?.truncatedForAnalysis ? (
@@ -1279,8 +1337,10 @@ export function Workbench() {
                 question={question}
                 onQuestionChange={setQuestion}
                 onAsk={handleAsk}
-                isAsking={isBusy}
+                status={status}
                 staleAnalysis={staleAnalysis}
+                canPrepareFollowUp={availability.canPrepareFollowUp}
+                canAsk={availability.canAsk}
                 followUpHistory={followUpHistory}
               />
             </aside>

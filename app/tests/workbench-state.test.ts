@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAnalysisSnapshot, getDefaultSidebarSections, isAnalysisSnapshotStale, shouldApplyAsyncResult } from '../src/features/workbench/state.ts';
+import {
+  createAnalysisSnapshot,
+  getDefaultSidebarSections,
+  getStatusLabel,
+  getWorkbenchAvailability,
+  isAnalysisSnapshotStale,
+  shouldApplyAsyncResult,
+} from '../src/features/workbench/state.ts';
 import type { AnalysisResult } from '../shared/analysis.ts';
 import { createRetryableLoader } from '../src/lib.ts';
 
@@ -138,4 +145,114 @@ test('retryable loader retries after a rejected attempt', async () => {
   await assert.doesNotReject(() => loader());
   assert.equal(await loader(), 'ok');
   assert.equal(attempts, 2);
+});
+
+test('workbench availability keeps exposed actions aligned with state', () => {
+  assert.deepEqual(
+    getWorkbenchAvailability({
+      status: 'idle',
+      hasSourceText: true,
+      hasAnalysis: true,
+      staleAnalysis: false,
+      hasQuestion: true,
+    }),
+    {
+      isBusy: false,
+      canUploadFile: true,
+      canSwitchMode: true,
+      canAnalyze: true,
+      canDownload: true,
+      canPrepareFollowUp: true,
+      canAsk: true,
+      canEditSource: true,
+    },
+  );
+
+  assert.deepEqual(
+    getWorkbenchAvailability({
+      status: 'analyzing',
+      hasSourceText: true,
+      hasAnalysis: true,
+      staleAnalysis: false,
+      hasQuestion: true,
+    }),
+    {
+      isBusy: true,
+      canUploadFile: false,
+      canSwitchMode: false,
+      canAnalyze: false,
+      canDownload: false,
+      canPrepareFollowUp: false,
+      canAsk: false,
+      canEditSource: false,
+    },
+  );
+
+  assert.deepEqual(
+    getWorkbenchAvailability({
+      status: 'idle',
+      hasSourceText: true,
+      hasAnalysis: true,
+      staleAnalysis: true,
+      hasQuestion: true,
+    }),
+    {
+      isBusy: false,
+      canUploadFile: true,
+      canSwitchMode: true,
+      canAnalyze: true,
+      canDownload: false,
+      canPrepareFollowUp: false,
+      canAsk: false,
+      canEditSource: true,
+    },
+  );
+
+  assert.deepEqual(
+    getWorkbenchAvailability({
+      status: 'reading',
+      hasSourceText: false,
+      hasAnalysis: false,
+      staleAnalysis: false,
+      hasQuestion: false,
+    }),
+    {
+      isBusy: true,
+      canUploadFile: false,
+      canSwitchMode: false,
+      canAnalyze: false,
+      canDownload: false,
+      canPrepareFollowUp: false,
+      canAsk: false,
+      canEditSource: false,
+    },
+  );
+
+  assert.deepEqual(
+    getWorkbenchAvailability({
+      status: 'idle',
+      hasSourceText: true,
+      hasAnalysis: true,
+      staleAnalysis: false,
+      hasQuestion: false,
+    }),
+    {
+      isBusy: false,
+      canUploadFile: true,
+      canSwitchMode: true,
+      canAnalyze: true,
+      canDownload: true,
+      canPrepareFollowUp: true,
+      canAsk: false,
+      canEditSource: true,
+    },
+  );
+});
+
+test('status labels match user-facing toolbar copy', () => {
+  assert.equal(getStatusLabel('idle'), '待操作');
+  assert.equal(getStatusLabel('reading'), '解析中');
+  assert.equal(getStatusLabel('analyzing'), '分析中');
+  assert.equal(getStatusLabel('asking'), '追问中');
+  assert.equal(getStatusLabel('downloading'), '导出中');
 });
