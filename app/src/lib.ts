@@ -1,8 +1,20 @@
-import mammoth from 'mammoth';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+let mammothModulePromise: Promise<typeof import('mammoth')> | null = null;
+let pdfModulePromise: Promise<typeof import('pdfjs-dist')> | null = null;
+let pdfWorkerPromise: Promise<string> | null = null;
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+async function loadMammoth() {
+  mammothModulePromise ??= import('mammoth');
+  return await mammothModulePromise;
+}
+
+async function loadPdfJs() {
+  pdfModulePromise ??= import('pdfjs-dist');
+  pdfWorkerPromise ??= import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((module) => module.default);
+
+  const [pdfjsLib, workerSrc] = await Promise.all([pdfModulePromise, pdfWorkerPromise]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
+  return pdfjsLib;
+}
 
 export function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ');
@@ -23,12 +35,14 @@ export async function readFileAsText(file: File) {
 
   if (lowerName.endsWith('.docx')) {
     const arrayBuffer = await file.arrayBuffer();
+    const mammoth = await loadMammoth();
     const result = await mammoth.extractRawText({ arrayBuffer });
     return result.value;
   }
 
   if (lowerName.endsWith('.pdf')) {
     const arrayBuffer = await file.arrayBuffer();
+    const pdfjsLib = await loadPdfJs();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     const pages: string[] = [];
 

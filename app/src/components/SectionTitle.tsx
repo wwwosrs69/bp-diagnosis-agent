@@ -9,9 +9,9 @@ export function SectionTitle({
 }) {
   return (
     <div>
-      {eyebrow ? <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-muted)]">{eyebrow}</div> : null}
-      <h2 className="text-xl font-semibold tracking-tight text-[color:var(--ink)]">{title}</h2>
-      {detail ? <p className="mt-2 text-sm leading-7 text-[color:var(--ink-soft)]">{detail}</p> : null}
+      {eyebrow ? <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">{eyebrow}</div> : null}
+      <h2 className="text-lg font-semibold tracking-tight text-[color:var(--ink)] md:text-xl">{title}</h2>
+      {detail ? <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{detail}</p> : null}
     </div>
   );
 }

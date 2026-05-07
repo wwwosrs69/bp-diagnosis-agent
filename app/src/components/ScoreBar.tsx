@@ -7,7 +7,7 @@ export function ScoreBar({ score }: { score: number }) {
         <div
           className={cn(
             'h-full rounded-full transition-all',
-            score >= 80 ? 'bg-emerald-500' : score >= 65 ? 'bg-sky-500' : 'bg-amber-500',
+            score >= 80 ? 'bg-emerald-500' : score >= 65 ? 'bg-[color:var(--brand)]' : 'bg-amber-500',
           )}
           style={{ width: `${Math.max(0, Math.min(100, score))}%` }}
         />
