@@ -1,0 +1,24 @@
+# {{PROJECT_NAME}} Architecture
+
+Use this file only when stable system boundaries are important enough to warrant their own durable document.
+
+## Purpose
+
+Describe what the system does, who it serves, and the most important boundaries.
+
+## Major Parts
+
+- Surface 1: the main user-facing or operator-facing entry point
+- Surface 2: the service, library, or data layer behind it
+- Surface 3: integrations, jobs, or supporting tooling
+
+## Boundaries
+
+- What belongs in this repo
+- What belongs outside this repo
+- The highest-risk interfaces or contracts
+
+## Stack
+
+- Primary stack: `{{STACK}}`
+- Bootstrap mode: `{{MODE}}`

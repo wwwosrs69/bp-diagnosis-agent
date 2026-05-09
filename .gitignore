@@ -1,28 +1,36 @@
 .DS_Store
 .codex
+.claude
 .playwright-cli/
 tmp/
 
 # Local secrets
 app/.env
+app/.env.local
+app/.env.*.local
+app/wip/
 
 # Build and dependencies
 app/node_modules/
 app/dist/
 
-# Imported reference workspace and local-only skills
+# Imported workspace
 extracted/
-skills/
 
 # Ephemeral run outputs
-artifacts/runs/
+artifacts/
+output/
 
 # Local logs and sample assets
+PROMPT.md
 LOG.md
-samples/local/
+docs/
+samples/
+reference/
 reference/archives/
 reference/imported-projects/*
 !reference/imported-projects/README.md
+reference/*.png
 
 # Reference projects: keep source/docs, ignore local/runtime artifacts
 reference/**/.cache/

@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AnalysisMode, AnalysisResult, FollowUpTurn, SourceWindow } from '../../shared/analysis';
 
-export interface AgentSession {
+interface AgentSession {
   id: string;
-  createdAt: string;
   fileName: string;
   mode: AnalysisMode;
   sourceText: string;
@@ -13,19 +12,54 @@ export interface AgentSession {
 }
 
 const sessionStore = new Map<string, AgentSession>();
+const analysisCache = new Map<string, AgentSession>();
 
-export function createSession(input: Omit<AgentSession, 'id' | 'createdAt'>) {
+export function buildAnalysisCacheKey(input: {
+  fileName: string;
+  mode: AnalysisMode;
+  sourceText: string;
+}) {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        fileName: input.fileName,
+        mode: input.mode,
+        sourceText: input.sourceText,
+      }),
+    )
+    .digest('hex');
+}
+
+export function createSession(input: Omit<AgentSession, 'id'>) {
   const session: AgentSession = {
     ...input,
     id: randomUUID(),
-    createdAt: new Date().toISOString(),
   };
   sessionStore.set(session.id, session);
   return session;
 }
 
+export function cacheAnalysisSession(session: AgentSession) {
+  analysisCache.set(
+    buildAnalysisCacheKey({
+      fileName: session.fileName,
+      mode: session.mode,
+      sourceText: session.sourceText,
+    }),
+    session,
+  );
+}
+
+export function getCachedAnalysisSession(input: {
+  fileName: string;
+  mode: AnalysisMode;
+  sourceText: string;
+}) {
+  return analysisCache.get(buildAnalysisCacheKey(input)) ?? null;
+}
+
 export function getSession(sessionId: string) {
-  return sessionStore.get(sessionId) || null;
+  return sessionStore.get(sessionId) ?? null;
 }
 
 export function appendFollowUpTurn(
@@ -33,9 +67,14 @@ export function appendFollowUpTurn(
   turn: FollowUpTurn,
 ) {
   const session = getSession(sessionId);
-  if (!session) return null;
+  if (!session) {
+    throw new Error('会话不存在或已失效');
+  }
 
-  session.followUpHistory = [...session.followUpHistory, turn];
-  sessionStore.set(session.id, session);
-  return session;
+  const updatedSession: AgentSession = {
+    ...session,
+    followUpHistory: [...session.followUpHistory, turn],
+  };
+  sessionStore.set(updatedSession.id, updatedSession);
+  return updatedSession;
 }

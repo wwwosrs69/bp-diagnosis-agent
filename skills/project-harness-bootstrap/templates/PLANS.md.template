@@ -1,0 +1,26 @@
+# Planning Policy
+
+Use an execution plan in `docs/plans/active/` when work is:
+
+- multi-step
+- risky or hard to roll back
+- likely to touch multiple files or systems
+- likely to span more than one focused coding session
+
+## Relationship Between Core Files
+
+- `AGENTS.md` defines the stable operating context for the repo: structure, terminology, environment invariants, and common SOPs.
+- `PROMPT.md` defines the current task bundle with Objective, Workbench, Context, Tasks, and Constraints.
+- Execution plans break one milestone into concrete steps.
+- `docs/WORK_RECORDS.md` captures what actually happened, what changed, and what comes next.
+
+## Minimum Plan Contents
+
+Each plan should capture:
+
+- the goal
+- the scope and non-goals
+- the implementation steps
+- validation steps
+- risks, blockers, and rollback notes
+- the current owner or handoff state when relevant

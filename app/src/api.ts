@@ -1,62 +1,705 @@
-import type { AnalysisMode, AnalyzeResponse, AnalysisResult, AskResult } from './types';
+import {
+  BUSINESS_MODEL_DIAGNOSIS_ITEMS,
+  COMPETITION_DIMENSIONS,
+  CONSISTENCY_CHECKS,
+  DOCUMENT_BASIC_DIMENSIONS,
+  GENERIC_DIMENSIONS,
+  INVESTMENT_DIMENSIONS,
+  type AnalysisMode,
+  type AnalysisResult,
+  type AnalyzeResponse,
+  type AskResult,
+  type ConsistencyCheckKey,
+  type EvidenceRef,
+  type LayerDefinition,
+  type LayerDimensionKey,
+  type SourceWindow,
+} from '../shared/analysis';
+
+type JsonObject = Record<string, unknown>;
+
+const LAYER_KEYS = ['layer1', 'layer2', 'layer3'] as const;
+const DIMENSION_STATUS = ['solid', 'partial', 'weak', 'missing'] as const;
+const SEVERITY = ['critical', 'warning', 'suggestion'] as const;
+const DIAGNOSIS_STATUS = ['clear', 'partial', 'missing'] as const;
+const CONSISTENCY_KEYS: ConsistencyCheckKey[] = CONSISTENCY_CHECKS.map((item) => item.key);
+const LAYER_DIMENSION_KEYS: LayerDimensionKey[] = [
+  ...DOCUMENT_BASIC_DIMENSIONS.map((item) => item.key),
+  ...GENERIC_DIMENSIONS.map((item) => item.key),
+  ...COMPETITION_DIMENSIONS.map((item) => item.key),
+  ...INVESTMENT_DIMENSIONS.map((item) => item.key),
+];
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function expectJsonObject(value: unknown, label: string): JsonObject {
+  if (!isJsonObject(value)) {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value;
+}
+
+function expectNonEmptyString(value: unknown, label: string) {
+  if (typeof value !== 'string') {
+    throw new Error(`${label}格式无效`);
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw new Error(`${label}不能为空`);
+  }
+
+  return trimmed;
+}
+
+function expectBoolean(value: unknown, label: string) {
+  if (typeof value !== 'boolean') {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value;
+}
+
+function expectNonNegativeInteger(value: unknown, label: string) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value;
+}
+
+function expectStringArray(value: unknown, label: string) {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value as string[];
+}
+
+function expectEnum<T extends string>(value: unknown, label: string, candidates: readonly T[]): T {
+  if (typeof value !== 'string' || !candidates.includes(value as T)) {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value as T;
+}
+
+function expectEvidence(value: unknown, label: string): EvidenceRef[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`${label}格式无效`);
+  }
+
+  return value.map((item, index) => {
+    const record = expectJsonObject(item, `${label}[${index}]`);
+    const evidence: EvidenceRef = {
+      quote: expectNonEmptyString(record.quote, `${label}[${index}].quote`),
+    };
+
+    if (record.section !== undefined) {
+      evidence.section = expectNonEmptyString(record.section, `${label}[${index}].section`);
+    }
+    if (record.pageIndex !== undefined) {
+      evidence.pageIndex = expectNonNegativeInteger(
+        record.pageIndex,
+        `${label}[${index}].pageIndex`,
+      );
+    }
+    if (record.paragraphIndex !== undefined) {
+      evidence.paragraphIndex = expectNonNegativeInteger(
+        record.paragraphIndex,
+        `${label}[${index}].paragraphIndex`,
+      );
+    }
+    if (record.charStart !== undefined) {
+      evidence.charStart = expectNonNegativeInteger(
+        record.charStart,
+        `${label}[${index}].charStart`,
+      );
+    }
+    if (record.charEnd !== undefined) {
+      evidence.charEnd = expectNonNegativeInteger(
+        record.charEnd,
+        `${label}[${index}].charEnd`,
+      );
+    }
+
+    return evidence;
+  });
+}
+
+function expectArrayLength(items: unknown[], expected: number, label: string) {
+  if (items.length !== expected) {
+    throw new Error(`${label}数量无效`);
+  }
+}
+
+function expectArrayRange(items: unknown[], min: number, max: number, label: string) {
+  if (items.length < min || items.length > max) {
+    throw new Error(`${label}数量无效`);
+  }
+}
+
+function ensureUniqueKeys(keys: string[], label: string) {
+  if (new Set(keys).size !== keys.length) {
+    throw new Error(`${label}存在重复 key`);
+  }
+}
+
+function findByKey(items: JsonObject[], key: string, label: string) {
+  const matched = items.find((item) => item.key === key);
+  if (!matched) {
+    throw new Error(`${label}缺少 ${key}`);
+  }
+
+  return matched;
+}
+
+function expectMode(value: unknown) {
+  if (value !== 'competition' && value !== 'investment') {
+    throw new Error('分析模式无效');
+  }
+
+  return value as AnalysisMode;
+}
+
+function expectCitedLayers(value: unknown) {
+  if (
+    !Array.isArray(value) ||
+    value.some((item) => item !== 'layer1' && item !== 'layer2' && item !== 'layer3')
+  ) {
+    throw new Error('引用层级格式无效');
+  }
+
+  return value as AskResult['citedLayers'];
+}
+
+function parseDimensions(
+  definitions: LayerDefinition[],
+  raw: unknown,
+  label: string,
+): AnalysisResult['layer1']['dimensions'] {
+  if (!Array.isArray(raw)) {
+    throw new Error(`${label}.dimensions格式无效`);
+  }
+
+  const items = raw.map((item, index) => expectJsonObject(item, `${label}.dimensions[${index}]`));
+  const keys = items.map((item) => expectNonEmptyString(item.key, `${label}.dimensions.key`));
+  ensureUniqueKeys(keys, `${label}.dimensions`);
+  expectArrayLength(items, definitions.length, `${label}.dimensions`);
+
+  return definitions.map((definition) => {
+    const matched = findByKey(items, definition.key, `${label}.dimensions`);
+    return {
+      key: definition.key,
+      label: expectNonEmptyString(matched.label, `${label}.${definition.key}.label`),
+      status: expectEnum(
+        matched.status,
+        `${label}.${definition.key}.status`,
+        DIMENSION_STATUS,
+      ),
+      diagnosis: expectNonEmptyString(
+        matched.diagnosis,
+        `${label}.${definition.key}.diagnosis`,
+      ),
+      suggestion: expectNonEmptyString(
+        matched.suggestion,
+        `${label}.${definition.key}.suggestion`,
+      ),
+      evidence: expectEvidence(matched.evidence, `${label}.${definition.key}.evidence`),
+    };
+  });
+}
+
+function parseBusinessModelDiagnosis(
+  raw: unknown,
+): AnalysisResult['layer2']['businessModelDiagnosis'] {
+  const record = expectJsonObject(raw, 'businessModelDiagnosis');
+  if (!Array.isArray(record.items)) {
+    throw new Error('businessModelDiagnosis.items格式无效');
+  }
+
+  const items = record.items.map((item, index) =>
+    expectJsonObject(item, `businessModelDiagnosis.items[${index}]`),
+  );
+  const keys = items.map((item) =>
+    expectNonEmptyString(item.key, 'businessModelDiagnosis.items.key'),
+  );
+  ensureUniqueKeys(keys, 'businessModelDiagnosis.items');
+  expectArrayLength(items, BUSINESS_MODEL_DIAGNOSIS_ITEMS.length, 'businessModelDiagnosis.items');
+
+  const keyUnknowns = expectStringArray(
+    record.keyUnknowns,
+    'businessModelDiagnosis.keyUnknowns',
+  );
+  expectArrayRange(keyUnknowns, 2, 5, 'businessModelDiagnosis.keyUnknowns');
+
+  return {
+    summary: expectNonEmptyString(record.summary, 'businessModelDiagnosis.summary'),
+    items: BUSINESS_MODEL_DIAGNOSIS_ITEMS.map((definition) => {
+      const matched = findByKey(items, definition.key, 'businessModelDiagnosis.items');
+      return {
+        key: definition.key,
+        label: expectNonEmptyString(
+          matched.label,
+          `businessModelDiagnosis.${definition.key}.label`,
+        ),
+        status: expectEnum(
+          matched.status,
+          `businessModelDiagnosis.${definition.key}.status`,
+          DIAGNOSIS_STATUS,
+        ),
+        summary: expectNonEmptyString(
+          matched.summary,
+          `businessModelDiagnosis.${definition.key}.summary`,
+        ),
+        evidence: expectEvidence(
+          matched.evidence,
+          `businessModelDiagnosis.${definition.key}.evidence`,
+        ),
+      };
+    }),
+    keyUnknowns,
+  };
+}
+
+function parseMissingItems(raw: unknown): AnalysisResult['layer1']['missingItems'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('layer1.missingItems格式无效');
+  }
+
+  const items = raw.map((item, index) => {
+    const record = expectJsonObject(item, `layer1.missingItems[${index}]`);
+    return {
+      label: expectNonEmptyString(record.label, `layer1.missingItems[${index}].label`),
+      present: expectBoolean(record.present, `layer1.missingItems[${index}].present`),
+      detail: expectNonEmptyString(record.detail, `layer1.missingItems[${index}].detail`),
+      evidence: expectEvidence(record.evidence, `layer1.missingItems[${index}].evidence`),
+    };
+  });
+
+  expectArrayRange(items, 5, 8, 'layer1.missingItems');
+  return items;
+}
+
+function parseRedFlags(raw: unknown): AnalysisResult['layer1']['redFlags'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('layer1.redFlags格式无效');
+  }
+
+  const items = raw.map((item, index) => {
+    const record = expectJsonObject(item, `layer1.redFlags[${index}]`);
+    return {
+      title: expectNonEmptyString(record.title, `layer1.redFlags[${index}].title`),
+      severity: expectEnum(
+        record.severity,
+        `layer1.redFlags[${index}].severity`,
+        SEVERITY,
+      ),
+      detail: expectNonEmptyString(record.detail, `layer1.redFlags[${index}].detail`),
+      evidence: expectEvidence(record.evidence, `layer1.redFlags[${index}].evidence`),
+    };
+  });
+
+  expectArrayRange(items, 0, 6, 'layer1.redFlags');
+  return items;
+}
+
+function parseConsistencyChecks(raw: unknown): AnalysisResult['consistency']['checks'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('consistency.checks格式无效');
+  }
+
+  const items = raw.map((item, index) =>
+    expectJsonObject(item, `consistency.checks[${index}]`),
+  );
+  const keys = items.map((item) => expectNonEmptyString(item.key, 'consistency.checks.key'));
+  ensureUniqueKeys(keys, 'consistency.checks');
+  expectArrayLength(items, CONSISTENCY_CHECKS.length, 'consistency.checks');
+
+  return CONSISTENCY_CHECKS.map(({ key, label }) => {
+    const matched = findByKey(items, key, 'consistency.checks');
+    if (expectNonEmptyString(matched.label, `consistency.${key}.label`) !== label) {
+      throw new Error(`consistency.${key}.label格式无效`);
+    }
+
+    return {
+      key,
+      label,
+      summary: expectNonEmptyString(matched.summary, `consistency.${key}.summary`),
+      isConsistent: expectBoolean(
+        matched.isConsistent,
+        `consistency.${key}.isConsistent`,
+      ),
+      evidence: expectEvidence(matched.evidence, `consistency.${key}.evidence`),
+    };
+  });
+}
+
+function parseConsistencyConflicts(raw: unknown): AnalysisResult['consistency']['conflicts'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('consistency.conflicts格式无效');
+  }
+
+  const items = raw.map((item, index) => {
+    const record = expectJsonObject(item, `consistency.conflicts[${index}]`);
+    const relatedChecks = expectStringArray(
+      record.relatedChecks,
+      `consistency.conflicts[${index}].relatedChecks`,
+    ).map((item, relatedIndex) =>
+      expectEnum(
+        item,
+        `consistency.conflicts[${index}].relatedChecks[${relatedIndex}]`,
+        CONSISTENCY_KEYS,
+      ),
+    );
+
+    return {
+      title: expectNonEmptyString(
+        record.title,
+        `consistency.conflicts[${index}].title`,
+      ),
+      severity: expectEnum(
+        record.severity,
+        `consistency.conflicts[${index}].severity`,
+        SEVERITY,
+      ),
+      detail: expectNonEmptyString(
+        record.detail,
+        `consistency.conflicts[${index}].detail`,
+      ),
+      relatedChecks,
+      evidence: expectEvidence(
+        record.evidence,
+        `consistency.conflicts[${index}].evidence`,
+      ),
+    };
+  });
+
+  expectArrayRange(items, 0, 4, 'consistency.conflicts');
+  return items;
+}
+
+function parseTopIssues(raw: unknown): AnalysisResult['overall']['topIssues'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('overall.topIssues格式无效');
+  }
+
+  const items = raw.map((item, index) => {
+    const record = expectJsonObject(item, `overall.topIssues[${index}]`);
+    const issue: AnalysisResult['overall']['topIssues'][number] = {
+      title: expectNonEmptyString(record.title, `overall.topIssues[${index}].title`),
+      severity: expectEnum(
+        record.severity,
+        `overall.topIssues[${index}].severity`,
+        SEVERITY,
+      ),
+      layer: expectEnum(record.layer, `overall.topIssues[${index}].layer`, LAYER_KEYS),
+      suggestion: expectNonEmptyString(
+        record.suggestion,
+        `overall.topIssues[${index}].suggestion`,
+      ),
+      evidence: expectEvidence(record.evidence, `overall.topIssues[${index}].evidence`),
+    };
+
+    if (record.dimensionKey !== undefined) {
+      issue.dimensionKey = expectEnum(
+        record.dimensionKey,
+        `overall.topIssues[${index}].dimensionKey`,
+        LAYER_DIMENSION_KEYS,
+      );
+    }
+
+    return issue;
+  });
+
+  expectArrayLength(items, 3, 'overall.topIssues');
+  return items;
+}
+
+function parseRewriteSuggestions(raw: unknown): AnalysisResult['overall']['rewriteSuggestions'] {
+  if (!Array.isArray(raw)) {
+    throw new Error('overall.rewriteSuggestions格式无效');
+  }
+
+  const items = raw.map((item, index) => {
+    const record = expectJsonObject(item, `overall.rewriteSuggestions[${index}]`);
+    return {
+      title: expectNonEmptyString(
+        record.title,
+        `overall.rewriteSuggestions[${index}].title`,
+      ),
+      action: expectNonEmptyString(
+        record.action,
+        `overall.rewriteSuggestions[${index}].action`,
+      ),
+      evidence: expectEvidence(
+        record.evidence,
+        `overall.rewriteSuggestions[${index}].evidence`,
+      ),
+    };
+  });
+
+  expectArrayRange(items, 3, 6, 'overall.rewriteSuggestions');
+  return items;
+}
+
+function parseLayer3(
+  raw: unknown,
+  mode: AnalysisMode,
+): AnalysisResult['layer3'] {
+  const record = expectJsonObject(raw, 'layer3');
+  const definitions = mode === 'competition' ? COMPETITION_DIMENSIONS : INVESTMENT_DIMENSIONS;
+
+  return {
+    mode: expectEnum(record.mode, 'layer3.mode', [mode]),
+    summary: expectNonEmptyString(record.summary, 'layer3.summary'),
+    dimensions: parseDimensions(definitions, record.dimensions, 'layer3'),
+  };
+}
+
+function parseAnalysisResult(raw: unknown): AnalyzeResponse['analysis'] {
+  const record = expectJsonObject(raw, 'analysis');
+  const layer3 = expectJsonObject(record.layer3, 'layer3');
+  const mode = expectMode(layer3.mode);
+  const consistency = expectJsonObject(record.consistency, 'consistency');
+  const overall = expectJsonObject(record.overall, 'overall');
+  const followUpQuestions = expectStringArray(
+    overall.followUpQuestions,
+    'overall.followUpQuestions',
+  );
+  expectArrayRange(followUpQuestions, 3, 5, 'overall.followUpQuestions');
+
+  return {
+    projectName: expectNonEmptyString(record.projectName, 'analysis.projectName'),
+    oneLineVerdict: expectNonEmptyString(record.oneLineVerdict, 'analysis.oneLineVerdict'),
+    executiveSummary: expectNonEmptyString(
+      record.executiveSummary,
+      'analysis.executiveSummary',
+    ),
+    layer1: {
+      summary: expectNonEmptyString(
+        expectJsonObject(record.layer1, 'layer1').summary,
+        'layer1.summary',
+      ),
+      dimensions: parseDimensions(
+        DOCUMENT_BASIC_DIMENSIONS,
+        expectJsonObject(record.layer1, 'layer1').dimensions,
+        'layer1',
+      ),
+      missingItems: parseMissingItems(expectJsonObject(record.layer1, 'layer1').missingItems),
+      redFlags: parseRedFlags(expectJsonObject(record.layer1, 'layer1').redFlags),
+      blockerNote: expectNonEmptyString(
+        expectJsonObject(record.layer1, 'layer1').blockerNote,
+        'layer1.blockerNote',
+      ),
+    },
+    layer2: {
+      summary: expectNonEmptyString(
+        expectJsonObject(record.layer2, 'layer2').summary,
+        'layer2.summary',
+      ),
+      dimensions: parseDimensions(
+        GENERIC_DIMENSIONS,
+        expectJsonObject(record.layer2, 'layer2').dimensions,
+        'layer2',
+      ),
+      businessModelDiagnosis: parseBusinessModelDiagnosis(
+        expectJsonObject(record.layer2, 'layer2').businessModelDiagnosis,
+      ),
+    },
+    layer3: parseLayer3(layer3, mode),
+    consistency: {
+      summary: expectNonEmptyString(consistency.summary, 'consistency.summary'),
+      checks: parseConsistencyChecks(consistency.checks),
+      conflicts: parseConsistencyConflicts(consistency.conflicts),
+    },
+    overall: {
+      verdict: expectNonEmptyString(overall.verdict, 'overall.verdict'),
+      scenarioVerdict: expectNonEmptyString(
+        overall.scenarioVerdict,
+        'overall.scenarioVerdict',
+      ),
+      topIssues: parseTopIssues(overall.topIssues),
+      rewriteSuggestions: parseRewriteSuggestions(overall.rewriteSuggestions),
+      followUpQuestions,
+    },
+  };
+}
+
+function expectSourceWindow(value: unknown): SourceWindow {
+  const record = expectJsonObject(value, 'sourceWindow');
+
+  if (record.warning !== undefined && typeof record.warning !== 'string') {
+    throw new Error('sourceWindow.warning格式无效');
+  }
+
+  return {
+    sourceLength: expectNonNegativeInteger(record.sourceLength, 'sourceWindow.sourceLength'),
+    analyzedChars: expectNonNegativeInteger(
+      record.analyzedChars,
+      'sourceWindow.analyzedChars',
+    ),
+    followUpChars: expectNonNegativeInteger(
+      record.followUpChars,
+      'sourceWindow.followUpChars',
+    ),
+    truncatedForAnalysis: expectBoolean(
+      record.truncatedForAnalysis,
+      'sourceWindow.truncatedForAnalysis',
+    ),
+    truncatedForFollowUp: expectBoolean(
+      record.truncatedForFollowUp,
+      'sourceWindow.truncatedForFollowUp',
+    ),
+    warning: record.warning,
+  };
+}
+
+async function readJsonObject(response: Response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('服务端返回的不是 JSON');
+  }
+
+  const data: unknown = await response.json();
+  if (!isJsonObject(data)) {
+    throw new Error('服务端返回的 JSON 不是对象');
+  }
+
+  return data;
+}
+
+async function throwApiError(response: Response, fallbackMessage: string): Promise<never> {
+  const data = await readJsonObject(response);
+  throw new Error(expectNonEmptyString(data.error, fallbackMessage));
+}
+
+function buildAnalyzePayload(payload: {
+  fileName: string;
+  mode: AnalysisMode;
+  sourceText: string;
+}) {
+  return {
+    fileName: expectNonEmptyString(payload.fileName, 'fileName'),
+    mode: expectMode(payload.mode),
+    sourceText: expectNonEmptyString(payload.sourceText, 'sourceText'),
+  };
+}
+
+function parseAnalyzeResponse(data: JsonObject): AnalyzeResponse {
+  return {
+    sessionId: expectNonEmptyString(data.sessionId, 'sessionId'),
+    analysis: parseAnalysisResult(data.analysis),
+    generatedAt: expectNonEmptyString(data.generatedAt, 'generatedAt'),
+    sourceWindow: expectSourceWindow(data.sourceWindow),
+  };
+}
+
+function buildAskPayload(payload: { sessionId: string; question: string }) {
+  return {
+    sessionId: expectNonEmptyString(payload.sessionId, 'sessionId'),
+    question: expectNonEmptyString(payload.question, 'question'),
+  };
+}
+
+function parseAskResponse(data: JsonObject): AskResult {
+  const taskType = expectEnum(data.taskType, 'taskType', ['explain', 'rewrite', 're_evaluate']);
+  const rewriteDraft = data.rewriteDraft === undefined
+    ? undefined
+    : expectNonEmptyString(data.rewriteDraft, 'rewriteDraft');
+
+  if (taskType === 'rewrite' && !rewriteDraft) {
+    throw new Error('rewriteDraft不能为空');
+  }
+
+  return {
+    taskType,
+    answer: expectNonEmptyString(data.answer, 'answer'),
+    rewriteDraft,
+    changedJudgments: expectStringArray(data.changedJudgments, 'changedJudgments'),
+    neededInfo: expectStringArray(data.neededInfo, 'neededInfo'),
+    citedLayers: expectCitedLayers(data.citedLayers),
+    citedDimensions: expectStringArray(data.citedDimensions, 'citedDimensions'),
+    suggestedNextActions: expectStringArray(data.suggestedNextActions, 'suggestedNextActions'),
+  };
+}
+
+function buildReportPayload(payload: { fileName: string; sessionId: string }) {
+  return {
+    fileName: expectNonEmptyString(payload.fileName, 'fileName'),
+    sessionId: expectNonEmptyString(payload.sessionId, 'sessionId'),
+  };
+}
+
+function buildReportFileName(fileName: string) {
+  return `${fileName.replace(/\.[^.]+$/, '')}-report.md`;
+}
 
 export async function analyzeDocument(payload: {
   fileName: string;
   mode: AnalysisMode;
   sourceText: string;
 }) {
+  const requestBody = buildAnalyzePayload(payload);
   const response = await fetch('/api/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.error || '分析失败');
+    await throwApiError(response, '分析失败');
   }
 
-  return (await response.json()) as AnalyzeResponse;
+  return parseAnalyzeResponse(await readJsonObject(response));
 }
 
 export async function askFollowUp(payload: {
   sessionId: string;
   question: string;
 }) {
+  const requestBody = buildAskPayload(payload);
   const response = await fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.error || '追问失败');
+    await throwApiError(response, '追问失败');
   }
 
-  return (await response.json()) as AskResult;
+  return parseAskResponse(await readJsonObject(response));
 }
 
 export async function downloadReport(payload: {
   fileName: string;
   sessionId: string;
 }) {
+  const requestBody = buildReportPayload(payload);
   const response = await fetch('/api/report', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.error || '报告导出失败');
+    await throwApiError(response, '报告导出失败');
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('text/markdown')) {
+    throw new Error('报告响应格式无效');
   }
 
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${payload.fileName.replace(/\.[^.]+$/, '')}-report.md`;
+  anchor.download = buildReportFileName(requestBody.fileName);
   anchor.click();
   URL.revokeObjectURL(url);
 }

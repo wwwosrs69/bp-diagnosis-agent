@@ -1,0 +1,79 @@
+# {{PROJECT_NAME}} Agents Guide
+
+Use this file as the stable operating handbook for agents working in this repo.
+
+## Scope Of This File
+
+This file should define:
+
+- the project structure and where major things live
+- the team's terminology and domain language
+- environment invariants that should be assumed unless explicitly changed
+- common SOPs for development, testing, release, debugging, and handoff
+
+Do not turn this file into a short-term task tracker. Put current goals, deliverables, and this week's constraints in `PROMPT.md`.
+
+## Session Start
+
+Before making non-trivial changes, read these files in order:
+
+1. `PROMPT.md`
+2. `AGENTS.md`
+3. `docs/WORK_RECORDS.md`
+4. Any active plan in `docs/plans/active/`
+
+## Project Structure
+
+- Main code surface: `{{PRIMARY_SURFACE}}`
+- Add the real top-level directories and what belongs in each one
+- Call out any directories agents should avoid editing without a plan
+
+## Terminology
+
+- Term 1: define a project-specific concept
+- Term 2: define an internal abbreviation or business term
+- Term 3: define any naming convention that affects implementation
+
+## Environment Invariants
+
+- Stack: `{{STACK}}`
+- Bootstrap mode: `{{MODE}}`
+- List the environments that matter, such as local, staging, and production
+- List assumptions that should stay true unless intentionally changed
+- Note any required tools, versions, ports, paths, or credentials handling rules
+
+## Common SOPs
+
+### Development
+
+- How to start the project locally
+- How to run the primary test suite
+- How to do targeted debugging
+
+### Change Management
+
+- When to write an exec plan
+- What evidence should be attached to a change
+- What docs must be updated when behavior changes
+
+### Handoff
+
+- Update `PROMPT.md` when priorities, deliverables, or constraints change
+- Update `docs/WORK_RECORDS.md` when important progress, blockers, or decisions happen
+- Create `artifacts/<task-or-date>/` only when evidence is worth keeping
+
+## Growth Rules
+
+- Keep stable operating facts in `AGENTS.md`
+- Keep current work in `PROMPT.md`
+- Keep actual progress and handoff notes in `docs/WORK_RECORDS.md`
+- Create `docs/knowledge/` only when repeated facts no longer fit cleanly here
+- Create `ARCHITECTURE.md` only when stable system boundaries need their own document
+
+## Key Files
+
+- `PROMPT.md`: current task bundle, expected deliverables, and constraints
+- `PLANS.md`: planning policy and execution-plan expectations
+- `docs/WORK_RECORDS.md`: current focus, decisions, blockers, and handoffs
+- `docs/plans/active/`: plans for work in progress
+- `docs/plans/completed/`: archived plans with completed work

@@ -1,0 +1,40 @@
+# {{PROJECT_NAME}} Prompt
+
+## Objective
+
+Describe why this current task bundle exists, what outcome it should achieve, and what concrete delivery should exist when this bundle is done.
+
+## Workbench
+
+- The next highest-value action to execute now
+- The next dependency or risk-reducing action
+- Optional follow-up only if the first two stay on track
+
+## Context
+
+- Code: point to the main files or directories involved
+- Docs: link the plans, work records, or knowledge notes that matter
+- External knowledge: summarize only what must be remembered, and link the durable source when possible
+
+## Tasks
+
+### Task 1
+
+- Scope:
+- Expected change:
+- Validation:
+- Output or artifact:
+
+### Task 2
+
+- Scope:
+- Expected change:
+- Validation:
+- Output or artifact:
+
+## Constraints
+
+- Technical rules the agent must follow
+- Product or behavior constraints that must not regress
+- Process requirements such as review, testing, or release gates
+- Explicit non-goals or boundaries that keep the bundle focused

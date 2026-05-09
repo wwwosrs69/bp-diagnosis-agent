@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Harness Bootstrap"
+  short_description: "Bootstrap AI-first repos with AGENTS, plans, docs, and artifacts"
+  default_prompt: "Use $project-harness-bootstrap to scaffold an AI-first harness for this new repository before feature work starts."

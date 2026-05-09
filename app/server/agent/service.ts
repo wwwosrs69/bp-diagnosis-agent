@@ -1,35 +1,22 @@
-import type { AnalysisMode, AnalysisResult, SourceWindow } from '../../shared/analysis';
+import type { AnalysisMode, SourceWindow } from '../../shared/analysis';
 import { deepseekChat } from './deepseek';
-import { buildAnalyzePrompt, buildFollowUpPrompt, SYSTEM_PROMPT } from './prompts';
-import { buildFollowUpHistoryContext, normalizeAnalysis, normalizeFollowUpResult } from './capabilities/scoring';
-import { buildReportMarkdown } from './capabilities/reporting';
-import { appendFollowUpTurn, createSession, getSession } from './session-store';
+import { buildDiagnoseL1Prompt, buildDiagnoseL2Prompt, buildDiagnoseL3Prompt, buildFollowUpPrompt, buildSynthesizePrompt } from './prompts';
+import { buildFollowUpHistoryContext, buildReportMarkdown, mergeAnalysis, normalizeFollowUpResult } from './scoring';
+import { appendFollowUpTurn, cacheAnalysisSession, createSession, getCachedAnalysisSession, getSession } from './session-store';
 
 const ANALYZE_CHAR_LIMIT = 24000;
 const FOLLOW_UP_CHAR_LIMIT = 18000;
 
 export function parseModelJson(content: string) {
   const trimmed = content.trim();
-
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced?.[1]) {
-      return JSON.parse(fenced[1].trim());
-    }
-
-    const firstBrace = trimmed.indexOf('{');
-    const lastBrace = trimmed.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    }
-
-    throw new Error('模型返回了无法解析的 JSON');
+  const parsed = JSON.parse(trimmed);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('模型返回格式无效，期望 JSON 对象');
   }
+  return parsed;
 }
 
-export function buildSourceWindow(sourceText: string): SourceWindow {
+function buildSourceWindow(sourceText: string): SourceWindow {
   return {
     sourceLength: sourceText.length,
     analyzedChars: Math.min(sourceText.length, ANALYZE_CHAR_LIMIT),
@@ -49,13 +36,51 @@ export async function runAnalysis(input: {
   sourceText: string;
 }) {
   const sourceWindow = buildSourceWindow(input.sourceText);
-  const content = await deepseekChat([
-    { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: buildAnalyzePrompt({ ...input, sourceWindow }) },
+  const cachedSession = getCachedAnalysisSession(input);
+  if (cachedSession) {
+    return {
+      sessionId: cachedSession.id,
+      analysis: cachedSession.analysis,
+      sourceWindow: cachedSession.sourceWindow,
+    };
+  }
+
+  const commonInput = {
+    sourceText: input.sourceText,
+    sourceWindow,
+  };
+
+  // L1 + L2 + L3 in parallel
+  const [l1Content, l2Content, l3Content] = await Promise.all([
+    deepseekChat([
+      { role: 'user', content: buildDiagnoseL1Prompt(commonInput) },
+    ]),
+    deepseekChat([
+      { role: 'user', content: buildDiagnoseL2Prompt(commonInput) },
+    ]),
+    deepseekChat([
+      { role: 'user', content: buildDiagnoseL3Prompt({ ...commonInput, mode: input.mode }) },
+    ]),
   ]);
 
-  const parsed = parseModelJson(content);
-  const analysis = normalizeAnalysis(parsed, input.mode);
+  const l1Raw = parseModelJson(l1Content);
+  const l2Raw = parseModelJson(l2Content);
+  const l3Raw = parseModelJson(l3Content);
+
+  // SYNTHESIZE — depends on all three layer results
+  const synthesizeContent = await deepseekChat([
+    { role: 'user', content: buildSynthesizePrompt({
+      mode: input.mode,
+      sourceText: input.sourceText,
+      sourceWindow,
+      l1Result: l1Raw,
+      l2Result: l2Raw,
+      l3Result: l3Raw,
+    }) },
+  ]);
+  const synthesizeRaw = parseModelJson(synthesizeContent);
+  const analysis = mergeAnalysis({ l1Raw, l2Raw, l3Raw, synthesizeRaw, mode: input.mode });
+
   const session = createSession({
     fileName: input.fileName,
     mode: input.mode,
@@ -64,6 +89,7 @@ export async function runAnalysis(input: {
     sourceWindow,
     followUpHistory: [],
   });
+  cacheAnalysisSession(session);
 
   return {
     sessionId: session.id,
@@ -83,7 +109,6 @@ export async function runFollowUp(input: {
 
   const historyContext = buildFollowUpHistoryContext(session.followUpHistory);
   const content = await deepseekChat([
-    { role: 'system', content: SYSTEM_PROMPT },
     {
       role: 'user',
       content: buildFollowUpPrompt({
@@ -108,7 +133,7 @@ export async function runFollowUp(input: {
 
 export function renderReport(input: {
   sessionId: string;
-  fileName?: string;
+  fileName: string;
 }) {
   const session = getSession(input.sessionId);
   if (!session) {
@@ -116,7 +141,7 @@ export function renderReport(input: {
   }
 
   return buildReportMarkdown({
-    fileName: input.fileName || session.fileName,
+    fileName: input.fileName,
     mode: session.mode,
     analysis: session.analysis,
     sourceText: session.sourceText,

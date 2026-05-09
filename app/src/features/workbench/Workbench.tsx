@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertCircle,
@@ -9,7 +10,6 @@ import {
   FileText,
   LoaderCircle,
   MessageSquareMore,
-  RefreshCw,
   Search,
   ShieldAlert,
   Upload,
@@ -21,23 +21,27 @@ import type {
   AnalysisResult,
   ConsistencyCheck,
   ConsistencyConflict,
+  DimensionResult,
+  DimensionStatus,
   FollowUpTurn,
   Issue,
-  ScoredDimension,
   SourceWindow,
-} from '../../types';
-import { Panel } from '../../components/Panel';
-import { ScoreBar } from '../../components/ScoreBar';
-import { LAYER_COPY, MODE_COPY } from './config';
+} from '../../../shared/analysis';
+function Panel({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('border border-[color:var(--line)] bg-[color:var(--surface)]', className)}>
+      {children}
+    </div>
+  );
+}
 import {
-  createAnalysisSnapshot,
+  LAYER_COPY,
+  MODE_COPY,
   getDefaultSidebarSections,
   getStatusLabel,
   getWorkbenchAvailability,
-  isAnalysisSnapshotStale,
   shouldApplyAsyncResult,
-  type AnalysisSnapshot,
-} from './state';
+} from './helpers';
 
 const LAYER_ORDER = ['layer1', 'layer2', 'layer3'] as const;
 
@@ -47,24 +51,38 @@ const severityTone: Record<Issue['severity'], string> = {
   suggestion: 'bg-sky-50 text-sky-700',
 };
 
-function cnScore(score: number) {
-  if (score >= 75) return '中上';
-  if (score >= 60) return '中等';
-  return '偏弱';
+const STATUS_LABEL: Record<DimensionStatus, string> = {
+  solid: '扎实',
+  partial: '需补强',
+  weak: '不足',
+  missing: '缺失',
+};
+
+const STATUS_TONE: Record<DimensionStatus, string> = {
+  solid: 'bg-emerald-50 text-emerald-700',
+  partial: 'bg-sky-50 text-sky-700',
+  weak: 'bg-amber-50 text-amber-700',
+  missing: 'bg-red-50 text-red-700',
+};
+
+const STATUS_ORDER: Record<DimensionStatus, number> = {
+  solid: 4,
+  partial: 3,
+  weak: 2,
+  missing: 1,
+};
+
+function StatusBadge({ status }: { status: DimensionStatus }) {
+  return (
+    <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_TONE[status])}>
+      {STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 function shortText(input: string, limit = 42) {
   return input.length > limit ? `${input.slice(0, limit)}...` : input;
 }
-
-const shortRadarLabel: Record<string, string> = {
-  problem: '痛点',
-  market: '市场',
-  solution: '方案',
-  traction: '牵引力',
-  businessModel: '商模',
-  team: '团队',
-};
 
 function splitDocument(sourceText: string) {
   return sourceText
@@ -178,7 +196,7 @@ function LayerTabs({
             )}
           >
             <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">{LAYER_COPY[layerKey].title}</div>
-            <div className="mt-1 text-2xl font-semibold text-[color:var(--ink)]">{analysis[layerKey].score}</div>
+            <div className="mt-1 truncate text-sm text-[color:var(--ink-soft)]">{shortText(analysis[layerKey].summary, 20)}</div>
           </button>
         );
       })}
@@ -186,107 +204,18 @@ function LayerTabs({
   );
 }
 
-function ScoreRadar({ dimensions }: { dimensions: ScoredDimension[] }) {
-  const size = 240;
-  const center = 120;
-  const radius = 78;
-  const axisRadius = 92;
-  const levels = [0.2, 0.4, 0.6, 0.8, 1];
-  const count = dimensions.length || 1;
-
-  const pointFor = (index: number, scale: number) => {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * index) / count;
-    return {
-      x: center + Math.cos(angle) * radius * scale,
-      y: center + Math.sin(angle) * radius * scale,
-    };
-  };
-
-  const labelFor = (index: number) => {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * index) / count;
-    return {
-      x: center + Math.cos(angle) * axisRadius,
-      y: center + Math.sin(angle) * axisRadius,
-    };
-  };
-
-  const dataPolygon = dimensions.map((item, index) => {
-    const point = pointFor(index, item.score / 100);
-    return `${point.x},${point.y}`;
-  });
-
+function DimensionOverview({ dimensions }: { dimensions: DimensionResult[] }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_168px]">
-      <div className="min-w-0">
-        <svg viewBox={`0 0 ${size} ${size}`} className="h-[250px] w-full">
-          {levels.map((level) => (
-            <polygon
-              key={level}
-              points={dimensions
-                .map((_, index) => {
-                  const point = pointFor(index, level);
-                  return `${point.x},${point.y}`;
-                })
-                .join(' ')}
-              fill="none"
-              stroke="rgba(188,199,214,0.82)"
-              strokeWidth="1"
-            />
-          ))}
-
-          {dimensions.map((_, index) => {
-            const point = pointFor(index, 1);
-            return (
-              <line
-                key={`axis-${index}`}
-                x1={center}
-                y1={center}
-                x2={point.x}
-                y2={point.y}
-                stroke="rgba(188,199,214,0.82)"
-                strokeWidth="1"
-              />
-            );
-          })}
-
-          <polygon
-            points={dataPolygon.join(' ')}
-            fill="rgba(34, 94, 230, 0.16)"
-            stroke="#225ee6"
-            strokeWidth="2.4"
-          />
-
-          {dimensions.map((item, index) => {
-            const point = pointFor(index, item.score / 100);
-            const label = labelFor(index);
-            const textAnchor = Math.abs(label.x - center) < 12 ? 'middle' : label.x < center ? 'end' : 'start';
-            return (
-              <g key={`${item.key}-${item.label}`}>
-                <circle cx={point.x} cy={point.y} r="3.5" fill="#225ee6" />
-                <text
-                  x={label.x}
-                  y={label.y}
-                  fill="#526172"
-                  fontSize="12"
-                  textAnchor={textAnchor}
-                  dominantBaseline="middle"
-                >
-                  {shortRadarLabel[item.key] || item.label}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      <div className="space-y-3">
-        {dimensions.map((item) => (
-          <div key={`${item.key}-${item.label}`} className="flex items-center justify-between gap-3 border-b border-[color:var(--line-soft)] pb-2 last:border-b-0 last:pb-0">
-            <div className="text-sm text-[color:var(--ink-soft)]">{item.label}</div>
-            <div className="text-lg font-semibold text-[color:var(--brand)]">{item.score}</div>
+    <div className="space-y-3">
+      {dimensions.map((item) => (
+        <div key={`${item.key}-${item.label}`} className="flex items-center justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
+            <div className="mt-1 text-sm leading-6 text-[color:var(--ink-soft)]">{shortText(item.diagnosis, 36)}</div>
           </div>
-        ))}
-      </div>
+          <StatusBadge status={item.status} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -334,17 +263,17 @@ function RewriteActionRow({
   );
 }
 
-function DimensionRows({ dimensions }: { dimensions: ScoredDimension[] }) {
+function DimensionRows({ dimensions }: { dimensions: DimensionResult[] }) {
   return (
     <div>
       {dimensions.map((item) => (
         <div key={`${item.key}-${item.label}`} className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="text-sm font-semibold text-[color:var(--ink)]">{item.label}</div>
-            <div className="text-sm font-semibold text-[color:var(--brand)]">{item.score}</div>
+            <StatusBadge status={item.status} />
           </div>
-          <ScoreBar score={item.score} />
-          <p className="mt-3 text-sm leading-6 text-[color:var(--ink-soft)]">{item.reason}</p>
+          <p className="text-sm leading-6 text-[color:var(--ink-soft)]">{item.diagnosis}</p>
+          <p className="mt-2 text-sm leading-6 text-[color:var(--brand)]">{item.suggestion}</p>
         </div>
       ))}
     </div>
@@ -364,7 +293,9 @@ function ConsistencyRows({
         <div key={item.key} className="border-b border-[color:var(--line-soft)] px-5 py-4 last:border-b-0">
           <div className="mb-2 flex items-center justify-between gap-3">
             <div className="text-sm font-semibold text-[color:var(--ink)]">{item.label}</div>
-            <div className="text-sm font-semibold text-[color:var(--brand)]">{item.score}</div>
+            <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', item.isConsistent ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+              {item.isConsistent ? '一致' : '存在张力'}
+            </span>
           </div>
           <p className="text-sm leading-6 text-[color:var(--ink-soft)]">{item.summary}</p>
         </div>
@@ -419,7 +350,6 @@ function FollowUpPanel({
   onQuestionChange,
   onAsk,
   status,
-  disabledReason,
   canPrepareFollowUp,
   canAsk,
   followUpHistory,
@@ -429,7 +359,6 @@ function FollowUpPanel({
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
   status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
-  disabledReason?: string;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
@@ -489,8 +418,6 @@ function FollowUpPanel({
           {isAsking ? <LoaderCircle size={15} className="animate-spin" /> : <ArrowRight size={15} />}
           发起追问
         </button>
-
-        {disabledReason ? <div className="text-sm text-amber-700">{disabledReason}</div> : null}
       </div>
 
       {followUpHistory.length ? (
@@ -514,11 +441,14 @@ function FollowUpPanel({
 function EmptyState({
   onFileChange,
   mobileView,
+  mode,
 }: {
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   mobileView: 'document' | 'analysis';
+  mode: AnalysisMode;
 }) {
-  const pendingSections = ['综合判断', '商业维度评分', '批注与建议', '红旗与缺失项', '一致性检查', '关注点与提问'];
+  const modeCopy = MODE_COPY[mode];
+  const pendingSections = modeCopy.pendingSections;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
@@ -604,9 +534,13 @@ function EmptyState({
             <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
               <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">Mode</div>
               <div className="mt-2 flex items-center gap-2 text-sm text-[color:var(--ink-soft)]">
-                <span className="rounded-full bg-white px-2.5 py-1 font-medium text-[color:var(--ink)]">比赛模式</span>
-                <span className="rounded-full bg-white px-2.5 py-1 font-medium text-[color:var(--ink)]">融资模式</span>
+                {(['competition', 'investment'] as AnalysisMode[]).map((m) => (
+                  <span key={m} className={cn('rounded-full px-2.5 py-1 font-medium', m === mode ? MODE_COPY[m].badgeTone : 'bg-white text-[color:var(--ink)]')}>
+                    {MODE_COPY[m].title}
+                  </span>
+                ))}
               </div>
+              <div className="mt-2 text-xs text-[color:var(--ink-muted)]">{modeCopy.subtitle}</div>
             </div>
           </div>
         </Panel>
@@ -625,7 +559,6 @@ function DocumentPane({
   onToggleEditor,
   onSourceChange,
   sourceWindow,
-  staleAnalysis,
   sourceEditable,
 }: {
   fileName: string;
@@ -637,7 +570,6 @@ function DocumentPane({
   onToggleEditor: () => void;
   onSourceChange: (value: string) => void;
   sourceWindow: SourceWindow | null;
-  staleAnalysis: boolean;
   sourceEditable: boolean;
 }) {
   const deferredText = useDeferredValue(sourceText);
@@ -699,12 +631,6 @@ function DocumentPane({
         </div>
       </div>
 
-      {staleAnalysis ? (
-        <div className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-800">
-          文档已修改，当前诊断结果已过期，请重新分析后再下载报告或继续追问。
-        </div>
-      ) : null}
-
       {showEditor ? (
         <div className="px-5 py-4">
           <textarea
@@ -729,7 +655,6 @@ function AnalysisPane({
   onQuestionChange,
   onAsk,
   status,
-  staleAnalysis,
   canPrepareFollowUp,
   canAsk,
   followUpHistory,
@@ -742,7 +667,6 @@ function AnalysisPane({
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
   status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
-  staleAnalysis: boolean;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
@@ -773,9 +697,9 @@ function AnalysisPane({
     }
 
     const strongest = [...analysis.layer2.dimensions]
-      .sort((a, b) => b.score - a.score)
+      .sort((a, b) => STATUS_ORDER[b.status] - STATUS_ORDER[a.status])
       .slice(0, 5)
-      .map((item) => `${item.label}：${shortText(item.reason, 28)}`);
+      .map((item) => `${item.label}：${shortText(item.diagnosis, 28)}`);
 
     return {
       good: strongest,
@@ -830,28 +754,21 @@ function AnalysisPane({
             <div className="border-b border-[color:var(--line)] px-5 py-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xl font-semibold text-[color:var(--ink)]">{MODE_COPY[mode].title}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl font-semibold text-[color:var(--ink)]">{modeCopy.title}</span>
+                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>{modeCopy.focus}</span>
+                  </div>
+                  <div className="mt-1 text-xs text-[color:var(--ink-muted)]">{modeCopy.subtitle}</div>
                   <div className="mt-2 text-sm font-medium text-[color:var(--ink)]">{analysis.oneLineVerdict}</div>
                 </div>
-                <div className="shrink-0 rounded-full bg-orange-50 px-3 py-1 text-sm font-semibold text-orange-600">
-                  {cnScore(analysis.overall.score)}
-                </div>
-              </div>
-              <div className="mt-3 flex items-center gap-3 text-sm">
-                <span className="text-[color:var(--ink-muted)]">{modeCopy.summaryLabel}</span>
-                <span className="font-semibold text-[color:var(--brand)]">{analysis.overall.score}</span>
               </div>
               <p className="mt-3 text-sm leading-7 text-[color:var(--ink-soft)]">{analysis.overall.scenarioVerdict}</p>
-              {staleAnalysis ? (
-                <div className="mt-4 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                  当前右侧诊断基于旧版本文档，请先重新分析。
-                </div>
-              ) : null}
             </div>
 
             <div className="border-b border-[color:var(--line)] px-5 py-5">
-              <div className="mb-4 text-lg font-semibold text-[color:var(--ink)]">商业维度评分</div>
-              <ScoreRadar dimensions={analysis.layer2.dimensions} />
+              <div className="mb-1 text-lg font-semibold text-[color:var(--ink)]">{modeCopy.summaryLabel}</div>
+              <p className="mb-4 text-xs text-[color:var(--ink-muted)]">{modeCopy.lensDescription}</p>
+              <DimensionOverview dimensions={analysis.layer2.dimensions} />
             </div>
 
             <div className="border-b border-[color:var(--line)]">
@@ -882,13 +799,18 @@ function AnalysisPane({
                 onClick={() => setShowLayerDetails((value) => !value)}
                 className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
               >
-                <span className="text-lg font-semibold text-[color:var(--ink)]">三层评分明细</span>
+                <span className="text-lg font-semibold text-[color:var(--ink)]">三层诊断明细</span>
                 <span className="text-[color:var(--ink-muted)]">{showLayerDetails ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
               </button>
               {showLayerDetails ? (
                 <div className="border-t border-[color:var(--line)]">
                   <LayerTabs activeLayer={activeLayer} analysis={analysis} onChange={onActiveLayerChange} />
-                  <div className="px-5 py-4 text-sm font-semibold text-[color:var(--ink)]">{LAYER_COPY[activeLayer].title}</div>
+                  <div className="px-5 py-4">
+                    <div className="text-sm font-semibold text-[color:var(--ink)]">
+                      {activeLayer === 'layer3' ? modeCopy.layer3Title : LAYER_COPY[activeLayer].title}
+                    </div>
+                    <div className="mt-1 text-xs text-[color:var(--ink-muted)]">{LAYER_COPY[activeLayer].detail}</div>
+                  </div>
                   <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4 text-sm leading-6 text-[color:var(--ink-soft)]">
                     {activeLayerSummary}
                   </div>
@@ -964,10 +886,7 @@ function AnalysisPane({
               {showConsistency ? (
                 <div className="border-t border-[color:var(--line)]">
                   <div className="bg-[color:var(--surface-subtle)] px-5 py-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="text-sm font-semibold text-[color:var(--ink)]">跨模块一致性</div>
-                      <div className="text-lg font-semibold text-[color:var(--brand)]">{analysis.consistency.score}</div>
-                    </div>
+                    <div className="text-sm font-semibold text-[color:var(--ink)]">跨模块一致性</div>
                     <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{analysis.consistency.summary}</p>
                   </div>
                   <ConsistencyRows checks={analysis.consistency.checks} conflicts={analysis.consistency.conflicts} />
@@ -981,7 +900,7 @@ function AnalysisPane({
                 onClick={() => setShowConcernColumns((value) => !value)}
                 className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
               >
-                <span className="text-lg font-semibold text-[color:var(--ink)]">关注点与提问</span>
+                <span className="text-lg font-semibold text-[color:var(--ink)]">{modeCopy.concernGoodTitle}与提问</span>
                 <span className="text-[color:var(--ink-muted)]">{showConcernColumns ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
               </button>
               {showConcernColumns ? (
@@ -1001,7 +920,6 @@ function AnalysisPane({
               onQuestionChange={onQuestionChange}
               onAsk={onAsk}
               status={status}
-              disabledReason={staleAnalysis ? '文档已修改，需重新分析后才能继续追问。' : undefined}
               canPrepareFollowUp={canPrepareFollowUp}
               canAsk={canAsk}
               followUpHistory={followUpHistory}
@@ -1029,36 +947,20 @@ export function Workbench() {
   const [previewKind, setPreviewKind] = useState<'pdf' | 'text' | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
-  const [analysisSnapshot, setAnalysisSnapshot] = useState<AnalysisSnapshot | null>(null);
   const readRequestIdRef = useRef(0);
   const analyzeRequestIdRef = useRef(0);
   const askRequestIdRef = useRef(0);
   const contextVersionRef = useRef(0);
-
-  const currentSnapshot = useMemo(
-    () =>
-      createAnalysisSnapshot({
-        fileName: fileName || '未命名文件',
-        sourceText,
-        mode,
-      }),
-    [fileName, mode, sourceText],
-  );
-  const hasDocument = Boolean(fileName || sourceText.trim());
-  const staleAnalysis = useMemo(
-    () => Boolean(analysis) && isAnalysisSnapshotStale(analysisSnapshot, currentSnapshot),
-    [analysis, analysisSnapshot, currentSnapshot],
-  );
+  const hasDocument = Boolean(fileName);
   const availability = useMemo(
     () =>
       getWorkbenchAvailability({
         status,
         hasSourceText: Boolean(sourceText.trim()),
         hasAnalysis: Boolean(analysis),
-        staleAnalysis,
         hasQuestion: Boolean(question.trim()),
       }),
-    [analysis, question, sourceText, staleAnalysis, status],
+    [analysis, question, sourceText, status],
   );
 
   useEffect(() => {
@@ -1078,11 +980,18 @@ export function Workbench() {
   function invalidateAnalysisState() {
     setSessionId(null);
     setAnalysis(null);
-    setAnalysisSnapshot(null);
     setFollowUpHistory([]);
     setSourceWindow(null);
     setQuestion('');
     setActiveLayer('layer1');
+  }
+
+  function replaceSourceText(nextSourceText: string) {
+    bumpContextVersion();
+    invalidateAnalysisState();
+    setStatus('idle');
+    setError('');
+    setSourceText(nextSourceText);
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -1150,6 +1059,11 @@ export function Workbench() {
   }
 
   async function handleAnalyze() {
+    if (!fileName) {
+      setError('请先上传 BP 文档');
+      return;
+    }
+
     if (!sourceText.trim()) {
       setError('请先上传并解析 BP 文档');
       return;
@@ -1159,14 +1073,14 @@ export function Workbench() {
     setError('');
     const requestId = ++analyzeRequestIdRef.current;
     const requestContextVersion = contextVersionRef.current;
-    const requestSnapshot = currentSnapshot;
+    const requestPayload = {
+      fileName,
+      mode,
+      sourceText: sourceText.trim(),
+    };
 
     try {
-      const result = await analyzeDocument({
-        fileName: requestSnapshot.fileName,
-        mode: requestSnapshot.mode,
-        sourceText: requestSnapshot.sourceText,
-      });
+      const result = await analyzeDocument(requestPayload);
       if (
         !shouldApplyAsyncResult({
           requestId,
@@ -1179,7 +1093,6 @@ export function Workbench() {
       }
       setSessionId(result.sessionId);
       setAnalysis(result.analysis);
-      setAnalysisSnapshot(requestSnapshot);
       setFollowUpHistory([]);
       setSourceWindow(result.sourceWindow);
       setActiveLayer('layer1');
@@ -1201,7 +1114,7 @@ export function Workbench() {
   }
 
   async function handleAsk() {
-    if (!sessionId || !analysis || staleAnalysis || !question.trim()) return;
+    if (!sessionId || !analysis || !question.trim()) return;
 
     const currentQuestion = question.trim();
     setStatus('asking');
@@ -1251,14 +1164,14 @@ export function Workbench() {
   }
 
   async function handleDownload() {
-    if (!analysis || !sessionId || staleAnalysis) return;
+    if (!analysis || !sessionId || !fileName) return;
 
     setStatus('downloading');
     setError('');
 
     try {
       await downloadReport({
-        fileName: fileName || 'bp',
+        fileName,
         sessionId,
       });
       setStatus('idle');
@@ -1303,7 +1216,7 @@ export function Workbench() {
                     className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     {status === 'idle' ? <Search size={15} /> : <LoaderCircle size={15} className="animate-spin" />}
-                    {status === 'idle' ? '开始分析' : getStatusLabel(status)}
+                    {status === 'idle' ? MODE_COPY[mode].startActionLabel : getStatusLabel(status)}
                   </button>
                   <button
                     type="button"
@@ -1336,7 +1249,7 @@ export function Workbench() {
         ) : null}
 
         {!hasDocument ? (
-          <EmptyState onFileChange={handleFileChange} mobileView={mobileView} />
+          <EmptyState onFileChange={handleFileChange} mobileView={mobileView} mode={mode} />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]">
             <section className={cn(mobileView !== 'document' ? 'hidden lg:block' : '')}>
@@ -1348,16 +1261,8 @@ export function Workbench() {
                 previewUrl={previewUrl}
                 showEditor={showEditor}
                 onToggleEditor={() => setShowEditor((value) => !value)}
-                onSourceChange={(value) => {
-                  bumpContextVersion();
-                  if (status === 'analyzing' || status === 'asking') {
-                    setStatus('idle');
-                  }
-                  setError('');
-                  setSourceText(value);
-                }}
+                onSourceChange={replaceSourceText}
                 sourceWindow={sourceWindow}
-                staleAnalysis={staleAnalysis}
                 sourceEditable={availability.canEditSource}
               />
 
@@ -1378,7 +1283,6 @@ export function Workbench() {
                 onQuestionChange={setQuestion}
                 onAsk={handleAsk}
                 status={status}
-                staleAnalysis={staleAnalysis}
                 canPrepareFollowUp={availability.canPrepareFollowUp}
                 canAsk={availability.canAsk}
                 followUpHistory={followUpHistory}

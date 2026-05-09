@@ -1,4 +1,4 @@
-export function createRetryableLoader<T>(load: () => Promise<T>) {
+function createRetryableLoader<T>(load: () => Promise<T>) {
   let pending: Promise<T> | null = null;
 
   return async () => {
@@ -73,7 +73,6 @@ export async function readFileAsText(file: File) {
   throw new Error('仅支持 pdf / docx / txt / md');
 }
 
-export function trimText(input: string, max = 28000) {
-  const normalized = input.replace(/\u0000/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  return normalized.length > max ? normalized.slice(0, max) : normalized;
+export function trimText(input: string) {
+  return input.replace(/\u0000/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }

@@ -2,13 +2,13 @@ export type AnalysisMode = 'competition' | 'investment';
 
 export type Severity = 'critical' | 'warning' | 'suggestion';
 
-export type DocumentBasicDimensionKey =
+type DocumentBasicDimensionKey =
   | 'completeness'
   | 'structure'
   | 'clarity'
   | 'consistency';
 
-export type GenericDimensionKey =
+type GenericDimensionKey =
   | 'problem'
   | 'market'
   | 'solution'
@@ -16,12 +16,22 @@ export type GenericDimensionKey =
   | 'businessModel'
   | 'team';
 
-export type CompetitionDimensionKey =
+type BusinessModelDiagnosisKey =
+  | 'payer'
+  | 'paymentDriver'
+  | 'revenuePath'
+  | 'deliveryModel'
+  | 'unitEconomics'
+  | 'expansionPath';
+
+type DiagnosisStatus = 'clear' | 'partial' | 'missing';
+
+type CompetitionDimensionKey =
   | 'socialValue'
   | 'compliance'
   | 'defenseReadiness';
 
-export type InvestmentDimensionKey =
+type InvestmentDimensionKey =
   | 'growthPotential'
   | 'capitalEfficiency'
   | 'investorFit';
@@ -32,26 +42,52 @@ export type LayerDimensionKey =
   | CompetitionDimensionKey
   | InvestmentDimensionKey;
 
-export interface ScoredDimension {
+export interface EvidenceRef {
+  quote: string;
+  section?: string;
+  pageIndex?: number;
+  paragraphIndex?: number;
+  charStart?: number;
+  charEnd?: number;
+}
+
+export type DimensionStatus = 'solid' | 'partial' | 'weak' | 'missing';
+
+export interface DimensionResult {
   key: LayerDimensionKey;
   label: string;
-  score: number;
-  reason: string;
-  evidence?: string[];
+  status: DimensionStatus;
+  diagnosis: string;
+  suggestion: string;
+  evidence: EvidenceRef[];
+}
+
+export interface BusinessModelDiagnosisItem {
+  key: BusinessModelDiagnosisKey;
+  label: string;
+  status: DiagnosisStatus;
+  summary: string;
+  evidence: EvidenceRef[];
+}
+
+export interface BusinessModelDiagnosis {
+  summary: string;
+  items: BusinessModelDiagnosisItem[];
+  keyUnknowns: string[];
 }
 
 export interface MissingItem {
   label: string;
   present: boolean;
   detail: string;
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
 export interface RedFlag {
   title: string;
   severity: Severity;
   detail: string;
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
 export interface Issue {
@@ -60,13 +96,13 @@ export interface Issue {
   layer: 'layer1' | 'layer2' | 'layer3';
   dimensionKey?: LayerDimensionKey;
   suggestion: string;
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
 export interface RewriteSuggestion {
   title: string;
   action: string;
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
 export type ConsistencyCheckKey =
@@ -78,10 +114,9 @@ export type ConsistencyCheckKey =
 export interface ConsistencyCheck {
   key: ConsistencyCheckKey;
   label: string;
-  score: number;
   summary: string;
   isConsistent: boolean;
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
 export interface ConsistencyConflict {
@@ -89,32 +124,30 @@ export interface ConsistencyConflict {
   severity: Severity;
   detail: string;
   relatedChecks: ConsistencyCheckKey[];
-  evidence?: string[];
+  evidence: EvidenceRef[];
 }
 
-export interface LayerScoreBlock {
-  score: number;
+export interface Layer1Result {
   summary: string;
-}
-
-export interface Layer1Result extends LayerScoreBlock {
-  dimensions: ScoredDimension[];
+  dimensions: DimensionResult[];
   missingItems: MissingItem[];
   redFlags: RedFlag[];
   blockerNote: string;
 }
 
-export interface Layer2Result extends LayerScoreBlock {
-  dimensions: ScoredDimension[];
+export interface Layer2Result {
+  summary: string;
+  dimensions: DimensionResult[];
+  businessModelDiagnosis: BusinessModelDiagnosis;
 }
 
-export interface Layer3Result extends LayerScoreBlock {
+export interface Layer3Result {
   mode: AnalysisMode;
-  dimensions: ScoredDimension[];
+  summary: string;
+  dimensions: DimensionResult[];
 }
 
 export interface OverallResult {
-  score: number;
   verdict: string;
   scenarioVerdict: string;
   topIssues: Issue[];
@@ -130,7 +163,6 @@ export interface AnalysisResult {
   layer2: Layer2Result;
   layer3: Layer3Result;
   consistency: {
-    score: number;
     summary: string;
     checks: ConsistencyCheck[];
     conflicts: ConsistencyConflict[];
@@ -145,14 +177,21 @@ export interface AnalyzeResponse {
   sourceWindow: SourceWindow;
 }
 
+type FollowUpTaskType = 'explain' | 'rewrite' | 're_evaluate';
+
 export interface AskResult {
+  taskType: FollowUpTaskType;
   answer: string;
+  rewriteDraft?: string;
+  changedJudgments: string[];
+  neededInfo: string[];
   citedLayers: Array<'layer1' | 'layer2' | 'layer3'>;
   citedDimensions: string[];
   suggestedNextActions: string[];
 }
 
 export interface FollowUpTurn {
+  displayQuestion?: string;
   question: string;
   result: AskResult;
   askedAt: string;
@@ -186,6 +225,18 @@ export const GENERIC_DIMENSIONS: LayerDefinition[] = [
   { key: 'traction', label: '牵引力与验证信号' },
   { key: 'businessModel', label: '商业模式与单位经济' },
   { key: 'team', label: '团队匹配度' },
+];
+
+export const BUSINESS_MODEL_DIAGNOSIS_ITEMS: Array<{
+  key: BusinessModelDiagnosisKey;
+  label: string;
+}> = [
+  { key: 'payer', label: '谁付费' },
+  { key: 'paymentDriver', label: '为什么持续付费' },
+  { key: 'revenuePath', label: '收入如何形成并增长' },
+  { key: 'deliveryModel', label: '项目制还是产品化' },
+  { key: 'unitEconomics', label: '单位经济是否站得住' },
+  { key: 'expansionPath', label: '扩张路径是否可重复' },
 ];
 
 export const COMPETITION_DIMENSIONS: LayerDefinition[] = [
