@@ -24,6 +24,7 @@ output/
 # Local logs and sample assets
 PROMPT.md
 LOG.md
+ARCHITECTURE.md
 docs/
 samples/
 reference/
