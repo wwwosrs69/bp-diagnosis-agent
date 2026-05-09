@@ -178,7 +178,7 @@ function normalizeDimensions(definitions: LayerDefinition[], rawDimensions: unkn
     const matched = findByKey(records, definition.key, `${label}.dimensions`);
     return {
       key: definition.key,
-      label: expectNonEmptyString(matched.label, `${label}.${definition.key}.label`),
+      label: definition.label,
       status: expectDimensionStatus(matched.status, `${label}.${definition.key}.status`),
       diagnosis: expectNonEmptyString(matched.diagnosis, `${label}.${definition.key}.diagnosis`),
       suggestion: expectNonEmptyString(matched.suggestion, `${label}.${definition.key}.suggestion`),
@@ -205,7 +205,7 @@ function normalizeBusinessModelDiagnosis(raw: unknown): BusinessModelDiagnosis {
       const matched = findByKey(items, definition.key, 'businessModelDiagnosis.items');
       return {
         key: definition.key,
-        label: expectNonEmptyString(matched.label, `businessModelDiagnosis.${definition.key}.label`),
+        label: definition.label,
         status: expectDiagnosisStatus(matched.status, `businessModelDiagnosis.${definition.key}.status`),
         summary: expectNonEmptyString(matched.summary, `businessModelDiagnosis.${definition.key}.summary`),
         evidence: expectEvidence(matched.evidence, `businessModelDiagnosis.${definition.key}.evidence`),
@@ -337,16 +337,12 @@ function normalizeChecks(raw: unknown): ConsistencyCheck[] {
 
   return CONSISTENCY_CHECKS.map(({ key, label }) => {
     const matched = findByKey(items, key, 'consistency.checks');
-    const matchedLabel = expectNonEmptyString(matched.label, `consistency.${key}.label`);
-    if (matchedLabel !== label) {
-      throw new Error(`consistency.${key}.label 与约定不一致`);
-    }
     if (typeof matched.isConsistent !== 'boolean') {
       throw new Error(`consistency.${key}.isConsistent 缺失或格式错误`);
     }
     return {
       key,
-      label: matchedLabel,
+      label,
       summary: expectNonEmptyString(matched.summary, `consistency.${key}.summary`),
       isConsistent: matched.isConsistent,
       evidence: expectEvidence(matched.evidence, `consistency.${key}.evidence`),

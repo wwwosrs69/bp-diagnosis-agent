@@ -196,7 +196,7 @@ function parseDimensions(
     const matched = findByKey(items, definition.key, `${label}.dimensions`);
     return {
       key: definition.key,
-      label: expectNonEmptyString(matched.label, `${label}.${definition.key}.label`),
+      label: definition.label,
       status: expectEnum(
         matched.status,
         `${label}.${definition.key}.status`,
@@ -245,10 +245,7 @@ function parseBusinessModelDiagnosis(
       const matched = findByKey(items, definition.key, `${label}.items`);
       return {
         key: definition.key,
-        label: expectNonEmptyString(
-          matched.label,
-          `${label}.${definition.key}.label`,
-        ),
+        label: definition.label,
         status: expectEnum(
           matched.status,
           `${label}.${definition.key}.status`,
@@ -364,9 +361,6 @@ function parseConsistencyChecks(raw: unknown): AnalysisResult['consistency']['ch
 
   return CONSISTENCY_CHECKS.map(({ key, label }) => {
     const matched = findByKey(items, key, 'consistency.checks');
-    if (expectNonEmptyString(matched.label, `consistency.${key}.label`) !== label) {
-      throw new Error(`consistency.${key}.label格式无效`);
-    }
 
     return {
       key,

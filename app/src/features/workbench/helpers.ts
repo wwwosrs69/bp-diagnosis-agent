@@ -1,4 +1,8 @@
-import type { AnalysisMode, AnalysisResult } from '../../../shared/analysis';
+import type {
+  AnalysisMode,
+  AnalysisResult,
+  UnderstandingResult,
+} from '../../../shared/analysis';
 
 // ---------------------------------------------------------------------------
 // Mode & layer display copy
@@ -81,6 +85,8 @@ export type WorkbenchStatus =
   | 'asking'
   | 'downloading';
 
+export type UnderstandingConfirmationState = 'missing' | 'pending' | 'confirmed';
+
 export function shouldApplyAsyncResult(input: {
   requestId: number;
   latestRequestId: number;
@@ -110,7 +116,9 @@ export function getDefaultSidebarSections(analysis: Pick<AnalysisResult, 'layer1
 export function getWorkbenchAvailability(input: {
   status: WorkbenchStatus;
   hasSourceText: boolean;
-  hasUnderstanding: boolean;
+  hasUnderstandingDraft: boolean;
+  canConfirmUnderstandingDraft: boolean;
+  hasConfirmedUnderstanding: boolean;
   hasAnalysis: boolean;
   hasQuestion: boolean;
 }) {
@@ -121,11 +129,95 @@ export function getWorkbenchAvailability(input: {
     canUploadFile: !isBusy,
     canSwitchMode: !isBusy,
     canUnderstand: !isBusy && input.hasSourceText,
-    canAnalyze: !isBusy && input.hasSourceText && input.hasUnderstanding,
+    canConfirmUnderstanding:
+      !isBusy &&
+      input.hasSourceText &&
+      input.hasUnderstandingDraft &&
+      input.canConfirmUnderstandingDraft &&
+      !input.hasConfirmedUnderstanding,
+    canAnalyze:
+      !isBusy && input.hasSourceText && input.hasConfirmedUnderstanding,
     canDownload: !isBusy && input.hasAnalysis,
     canPrepareFollowUp: !isBusy && input.hasAnalysis,
     canAsk: !isBusy && input.hasAnalysis && input.hasQuestion,
     canEditSource: !isBusy,
+  };
+}
+
+export function getUnderstandingConfirmationState(input: {
+  hasUnderstandingDraft: boolean;
+  hasConfirmedUnderstanding: boolean;
+}): UnderstandingConfirmationState {
+  if (!input.hasUnderstandingDraft) return 'missing';
+  if (input.hasConfirmedUnderstanding) return 'confirmed';
+  return 'pending';
+}
+
+function hasNonEmptyText(value: string) {
+  return Boolean(value.trim());
+}
+
+export function canConfirmUnderstandingDraft(
+  understanding: UnderstandingResult | null,
+) {
+  if (!understanding) return false;
+  if (!hasNonEmptyText(understanding.projectName)) return false;
+  if (!hasNonEmptyText(understanding.projectPositioning.summary)) return false;
+  if (!hasNonEmptyText(understanding.targetCustomer.summary)) return false;
+  if (!hasNonEmptyText(understanding.productProgress.summary)) return false;
+  if (!hasNonEmptyText(understanding.financingProgress.summary)) return false;
+  if (!hasNonEmptyText(understanding.businessModelDiagnosis.summary)) return false;
+  if (understanding.businessModelDiagnosis.items.length !== 6) return false;
+  if (understanding.businessModelDiagnosis.items.some((item) => !hasNonEmptyText(item.summary))) {
+    return false;
+  }
+  if (
+    understanding.businessModelDiagnosis.keyUnknowns.length < 2 ||
+    understanding.businessModelDiagnosis.keyUnknowns.length > 5
+  ) {
+    return false;
+  }
+  if (
+    understanding.businessModelDiagnosis.keyUnknowns.some((item) => !hasNonEmptyText(item))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export function cloneUnderstandingResult(
+  understanding: UnderstandingResult,
+): UnderstandingResult {
+  return {
+    projectName: understanding.projectName,
+    projectPositioning: {
+      summary: understanding.projectPositioning.summary,
+      evidence: understanding.projectPositioning.evidence.map((item) => ({ ...item })),
+    },
+    targetCustomer: {
+      summary: understanding.targetCustomer.summary,
+      evidence: understanding.targetCustomer.evidence.map((item) => ({ ...item })),
+    },
+    productProgress: {
+      summary: understanding.productProgress.summary,
+      evidence: understanding.productProgress.evidence.map((item) => ({ ...item })),
+    },
+    financingProgress: {
+      summary: understanding.financingProgress.summary,
+      evidence: understanding.financingProgress.evidence.map((item) => ({ ...item })),
+    },
+    businessModelDiagnosis: {
+      summary: understanding.businessModelDiagnosis.summary,
+      items: understanding.businessModelDiagnosis.items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        status: item.status,
+        summary: item.summary,
+        evidence: item.evidence.map((evidence) => ({ ...evidence })),
+      })),
+      keyUnknowns: [...understanding.businessModelDiagnosis.keyUnknowns],
+    },
   };
 }
 

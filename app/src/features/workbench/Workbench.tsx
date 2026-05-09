@@ -10,7 +10,6 @@ import {
   FileText,
   LoaderCircle,
   MessageSquareMore,
-  Search,
   ShieldAlert,
   Upload,
 } from 'lucide-react';
@@ -38,11 +37,15 @@ function Panel({ children, className }: { children: ReactNode; className?: strin
 import {
   LAYER_COPY,
   MODE_COPY,
+  canConfirmUnderstandingDraft,
+  cloneUnderstandingResult,
   type WorkbenchStatus,
   getDefaultSidebarSections,
   getStatusLabel,
+  getUnderstandingConfirmationState,
   getWorkbenchAvailability,
   shouldApplyAsyncResult,
+  type UnderstandingConfirmationState,
 } from './helpers';
 
 const LAYER_ORDER = ['layer1', 'layer2', 'layer3'] as const;
@@ -96,6 +99,24 @@ const UNDERSTANDING_STATUS_TONE = {
   partial: 'bg-sky-50 text-sky-700',
   missing: 'bg-red-50 text-red-700',
 } as const;
+
+const UNDERSTANDING_CONFIRMATION_LABEL: Record<
+  UnderstandingConfirmationState,
+  string
+> = {
+  missing: '未生成',
+  pending: '待确认',
+  confirmed: '已确认',
+};
+
+const UNDERSTANDING_CONFIRMATION_TONE: Record<
+  UnderstandingConfirmationState,
+  string
+> = {
+  missing: 'bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+  pending: 'bg-amber-50 text-amber-700',
+  confirmed: 'bg-emerald-50 text-emerald-700',
+};
 
 function StatusBadge({ status }: { status: DimensionStatus }) {
   return (
@@ -262,27 +283,103 @@ function UnderstandingStatusBadge({
   );
 }
 
+function UnderstandingConfirmationBadge({
+  state,
+}: {
+  state: UnderstandingConfirmationState;
+}) {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+        UNDERSTANDING_CONFIRMATION_TONE[state],
+      )}
+    >
+      {UNDERSTANDING_CONFIRMATION_LABEL[state]}
+    </span>
+  );
+}
+
+function UnderstandingTextArea({
+  value,
+  onChange,
+  disabled,
+  rows = 3,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  rows?: number;
+}) {
+  return (
+    <textarea
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      readOnly={disabled}
+      rows={rows}
+      className={cn(
+        'mt-2 w-full resize-none border border-[color:var(--line)] px-3 py-3 text-sm leading-6 text-[color:var(--ink)] outline-none transition',
+        disabled
+          ? 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]'
+          : 'bg-white focus:border-[color:var(--brand)]',
+      )}
+    />
+  );
+}
+
 function UnderstandingBlock({
   title,
   summary,
+  onSummaryChange,
+  disabled,
 }: {
   title: string;
   summary: string;
+  onSummaryChange: (value: string) => void;
+  disabled: boolean;
 }) {
   return (
     <div className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
       <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
-      <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{summary}</p>
+      <UnderstandingTextArea
+        value={summary}
+        onChange={onSummaryChange}
+        disabled={disabled}
+      />
     </div>
   );
 }
 
 function UnderstandingCard({
-  understanding,
+  understandingDraft,
+  confirmationState,
   sourceWindow,
+  onProjectNameChange,
+  onSectionSummaryChange,
+  onBusinessModelSummaryChange,
+  onBusinessModelItemSummaryChange,
+  onKeyUnknownsChange,
+  onConfirm,
+  canEdit,
+  canConfirm,
 }: {
-  understanding: UnderstandingResult;
+  understandingDraft: UnderstandingResult;
+  confirmationState: UnderstandingConfirmationState;
   sourceWindow: SourceWindow | null;
+  onProjectNameChange: (value: string) => void;
+  onSectionSummaryChange: (
+    key: 'projectPositioning' | 'targetCustomer' | 'productProgress' | 'financingProgress',
+    value: string,
+  ) => void;
+  onBusinessModelSummaryChange: (value: string) => void;
+  onBusinessModelItemSummaryChange: (
+    key: UnderstandingResult['businessModelDiagnosis']['items'][number]['key'],
+    value: string,
+  ) => void;
+  onKeyUnknownsChange: (value: string) => void;
+  onConfirm: () => void;
+  canEdit: boolean;
+  canConfirm: boolean;
 }) {
   return (
     <div className="border-b border-[color:var(--line)]">
@@ -294,55 +391,84 @@ function UnderstandingCard({
               先确认项目定位、目标对象、当前进展和六问结构，再进入三层分析。
             </div>
           </div>
-          {sourceWindow ? (
-            <div className="shrink-0 text-right">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
-                输入窗口
-              </div>
-              <div className="mt-1 text-sm font-semibold text-[color:var(--ink)]">
-                {sourceWindow.analyzedChars} / {sourceWindow.sourceLength}
-              </div>
+          <UnderstandingConfirmationBadge state={confirmationState} />
+        </div>
+        <div className="mt-4">
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+            项目名称
+          </div>
+          <input
+            value={understandingDraft.projectName}
+            onChange={(event) => onProjectNameChange(event.target.value)}
+            readOnly={!canEdit}
+            className={cn(
+              'mt-2 w-full border border-[color:var(--line)] px-3 py-3 text-base font-semibold text-[color:var(--ink)] outline-none transition',
+              canEdit
+                ? 'bg-white focus:border-[color:var(--brand)]'
+                : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+            )}
+          />
+        </div>
+        {sourceWindow ? (
+          <div className="mt-4 text-right">
+            <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+              输入窗口
             </div>
-          ) : null}
-        </div>
-        <div className="mt-3 text-sm font-medium text-[color:var(--ink)]">
-          {understanding.projectName}
-        </div>
+            <div className="mt-1 text-sm font-semibold text-[color:var(--ink)]">
+              {sourceWindow.analyzedChars} / {sourceWindow.sourceLength}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <UnderstandingBlock
         title="项目定位"
-        summary={understanding.projectPositioning.summary}
+        summary={understandingDraft.projectPositioning.summary}
+        onSummaryChange={(value) => onSectionSummaryChange('projectPositioning', value)}
+        disabled={!canEdit}
       />
       <UnderstandingBlock
         title="目标对象"
-        summary={understanding.targetCustomer.summary}
+        summary={understandingDraft.targetCustomer.summary}
+        onSummaryChange={(value) => onSectionSummaryChange('targetCustomer', value)}
+        disabled={!canEdit}
       />
       <UnderstandingBlock
         title="产品进展"
-        summary={understanding.productProgress.summary}
+        summary={understandingDraft.productProgress.summary}
+        onSummaryChange={(value) => onSectionSummaryChange('productProgress', value)}
+        disabled={!canEdit}
       />
       <UnderstandingBlock
         title="融资进展"
-        summary={understanding.financingProgress.summary}
+        summary={understandingDraft.financingProgress.summary}
+        onSummaryChange={(value) => onSectionSummaryChange('financingProgress', value)}
+        disabled={!canEdit}
       />
 
       <div className="border-t border-[color:var(--line)] px-5 py-4">
         <div className="text-sm font-semibold text-[color:var(--ink)]">六问结构</div>
-        <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
-          {understanding.businessModelDiagnosis.summary}
-        </p>
+        <UnderstandingTextArea
+          value={understandingDraft.businessModelDiagnosis.summary}
+          onChange={onBusinessModelSummaryChange}
+          disabled={!canEdit}
+          rows={4}
+        />
         <div className="mt-4 space-y-3">
-          {understanding.businessModelDiagnosis.items.map((item) => (
+          {understandingDraft.businessModelDiagnosis.items.map((item) => (
             <div
               key={item.key}
               className="flex items-start justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0"
             >
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
-                <div className="mt-1 text-sm leading-6 text-[color:var(--ink-soft)]">
-                  {item.summary}
-                </div>
+                <UnderstandingTextArea
+                  value={item.summary}
+                  onChange={(value) =>
+                    onBusinessModelItemSummaryChange(item.key, value)
+                  }
+                  disabled={!canEdit}
+                />
               </div>
               <UnderstandingStatusBadge status={item.status} />
             </div>
@@ -351,17 +477,40 @@ function UnderstandingCard({
 
         <div className="mt-4 border-t border-[color:var(--line)] pt-4">
           <div className="text-sm font-semibold text-[color:var(--ink)]">待确认信息</div>
-          <div className="mt-3 space-y-2">
-            {understanding.businessModelDiagnosis.keyUnknowns.map((item, index) => (
-              <div
-                key={`${item}-${index}`}
-                className="flex items-start gap-3 text-sm leading-6 text-[color:var(--ink-soft)]"
-              >
-                <span className="mt-[5px] text-[10px] text-[color:var(--brand)]">●</span>
-                <span>{item}</span>
-              </div>
-            ))}
+          <UnderstandingTextArea
+            value={understandingDraft.businessModelDiagnosis.keyUnknowns.join('\n')}
+            onChange={onKeyUnknownsChange}
+            disabled={!canEdit}
+            rows={4}
+          />
+          <div className="mt-2 text-xs text-[color:var(--ink-muted)]">
+            每行一条，确认后这份理解才会用于分析。
           </div>
+        </div>
+      </div>
+
+      <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
+        <div className="text-sm font-medium text-[color:var(--ink)]">
+          {confirmationState === 'confirmed'
+            ? '当前分析会锁定这份已确认理解。继续编辑会撤销确认并清空已有分析。'
+            : '先编辑并确认这份理解草稿，三层分析按钮才会开启。'}
+        </div>
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={!canConfirm}
+            className={cn(
+              'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium transition',
+              canConfirm
+                ? 'bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)]'
+                : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
+              'disabled:cursor-not-allowed disabled:opacity-100',
+            )}
+          >
+            <CheckCircle2 size={15} />
+            {confirmationState === 'confirmed' ? '已确认理解' : '确认理解草稿'}
+          </button>
         </div>
       </div>
     </div>
@@ -807,29 +956,53 @@ function DocumentPane({
 
 function AnalysisPane({
   mode,
-  understanding,
+  understandingDraft,
+  confirmationState,
   analysis,
   sourceWindow,
   activeLayer,
   onActiveLayerChange,
+  onProjectNameChange,
+  onSectionSummaryChange,
+  onBusinessModelSummaryChange,
+  onBusinessModelItemSummaryChange,
+  onKeyUnknownsChange,
+  onConfirmUnderstanding,
   question,
   onQuestionChange,
   onAsk,
   status,
+  canEditUnderstanding,
+  canConfirmUnderstanding,
   canPrepareFollowUp,
   canAsk,
   followUpHistory,
 }: {
   mode: AnalysisMode;
-  understanding: UnderstandingResult | null;
+  understandingDraft: UnderstandingResult | null;
+  confirmationState: UnderstandingConfirmationState;
   analysis: AnalysisResult | null;
   sourceWindow: SourceWindow | null;
   activeLayer: 'layer1' | 'layer2' | 'layer3';
   onActiveLayerChange: (next: 'layer1' | 'layer2' | 'layer3') => void;
+  onProjectNameChange: (value: string) => void;
+  onSectionSummaryChange: (
+    key: 'projectPositioning' | 'targetCustomer' | 'productProgress' | 'financingProgress',
+    value: string,
+  ) => void;
+  onBusinessModelSummaryChange: (value: string) => void;
+  onBusinessModelItemSummaryChange: (
+    key: UnderstandingResult['businessModelDiagnosis']['items'][number]['key'],
+    value: string,
+  ) => void;
+  onKeyUnknownsChange: (value: string) => void;
+  onConfirmUnderstanding: () => void;
   question: string;
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
   status: WorkbenchStatus;
+  canEditUnderstanding: boolean;
+  canConfirmUnderstanding: boolean;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
@@ -887,25 +1060,39 @@ function AnalysisPane({
   return (
     <div className="space-y-4">
       <Panel className="overflow-hidden rounded-[20px] lg:rounded-[24px]">
-        {understanding ? (
-          <UnderstandingCard understanding={understanding} sourceWindow={sourceWindow} />
+        {understandingDraft ? (
+          <UnderstandingCard
+            understandingDraft={understandingDraft}
+            confirmationState={confirmationState}
+            sourceWindow={sourceWindow}
+            onProjectNameChange={onProjectNameChange}
+            onSectionSummaryChange={onSectionSummaryChange}
+            onBusinessModelSummaryChange={onBusinessModelSummaryChange}
+            onBusinessModelItemSummaryChange={onBusinessModelItemSummaryChange}
+            onKeyUnknownsChange={onKeyUnknownsChange}
+            onConfirm={onConfirmUnderstanding}
+            canEdit={canEditUnderstanding}
+            canConfirm={canConfirmUnderstanding}
+          />
         ) : null}
 
         {!analysis ? (
           <>
-            {understanding ? (
+            {understandingDraft ? (
               <div className="px-5 py-5">
                 <div className="rounded-[16px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-5">
                   <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">
                     下一步
                   </div>
                   <div className="mt-3 text-base font-semibold text-[color:var(--ink)]">
-                    理解确认已完成，等待开始三层分析
+                    {confirmationState === 'confirmed'
+                      ? '理解已确认，等待开始三层分析'
+                      : '理解草稿待确认'}
                   </div>
                   <div className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
-                    请核对上面的项目定位、目标对象、当前进展和六问结构。确认无误后，点击顶部按钮进入
-                    {MODE_COPY[mode].title}
-                    的并行三层分析。
+                    {confirmationState === 'confirmed'
+                      ? `点击顶部按钮进入${MODE_COPY[mode].title}的并行三层分析。`
+                      : '先在上方直接修订理解草稿，再点击“确认理解草稿”，分析按钮才会开启。'}
                   </div>
                 </div>
               </div>
@@ -1126,7 +1313,10 @@ export function Workbench() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [sourceText, setSourceText] = useState('');
-  const [understanding, setUnderstanding] = useState<UnderstandingResult | null>(null);
+  const [understandingDraft, setUnderstandingDraft] =
+    useState<UnderstandingResult | null>(null);
+  const [confirmedUnderstanding, setConfirmedUnderstanding] =
+    useState<UnderstandingResult | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [followUpHistory, setFollowUpHistory] = useState<FollowUpTurn[]>([]);
   const [sourceWindow, setSourceWindow] = useState<SourceWindow | null>(null);
@@ -1145,20 +1335,35 @@ export function Workbench() {
   const hasDocument = Boolean(fileName);
   const processedWindowLabel = analysis
     ? '分析字数'
-    : understanding
+    : understandingDraft
       ? '理解字数'
       : '分析字数';
-  const sourceWindowActionLabel = analysis ? '分析' : understanding ? '理解确认' : '分析';
+  const sourceWindowActionLabel = analysis ? '分析' : understandingDraft ? '理解确认' : '分析';
+  const confirmationState = getUnderstandingConfirmationState({
+    hasUnderstandingDraft: Boolean(understandingDraft),
+    hasConfirmedUnderstanding: Boolean(confirmedUnderstanding),
+  });
+  const understandingDraftConfirmable = canConfirmUnderstandingDraft(understandingDraft);
   const availability = useMemo(
     () =>
       getWorkbenchAvailability({
         status,
         hasSourceText: Boolean(sourceText.trim()),
-        hasUnderstanding: Boolean(understanding),
+        hasUnderstandingDraft: Boolean(understandingDraft),
+        canConfirmUnderstandingDraft: understandingDraftConfirmable,
+        hasConfirmedUnderstanding: Boolean(confirmedUnderstanding),
         hasAnalysis: Boolean(analysis),
         hasQuestion: Boolean(question.trim()),
       }),
-    [analysis, question, sourceText, status, understanding],
+    [
+      analysis,
+      confirmedUnderstanding,
+      question,
+      sourceText,
+      status,
+      understandingDraft,
+      understandingDraftConfirmable,
+    ],
   );
 
   useEffect(() => {
@@ -1186,8 +1391,27 @@ export function Workbench() {
 
   function clearUnderstandingState() {
     clearAnalysisState();
-    setUnderstanding(null);
+    setUnderstandingDraft(null);
+    setConfirmedUnderstanding(null);
     setSourceWindow(null);
+  }
+
+  function updateUnderstandingDraft(
+    updater: (current: UnderstandingResult) => UnderstandingResult,
+  ) {
+    if (!understandingDraft || status !== 'idle') return;
+
+    const nextDraft = updater(understandingDraft);
+    if (nextDraft === understandingDraft) return;
+
+    bumpContextVersion();
+    setUnderstandingDraft(nextDraft);
+    setError('');
+
+    if (confirmedUnderstanding) {
+      setConfirmedUnderstanding(null);
+      clearAnalysisState();
+    }
   }
 
   function replaceSourceText(nextSourceText: string) {
@@ -1293,7 +1517,8 @@ export function Workbench() {
         return;
       }
       clearAnalysisState();
-      setUnderstanding(result.understanding);
+      setUnderstandingDraft(cloneUnderstandingResult(result.understanding));
+      setConfirmedUnderstanding(null);
       setSourceWindow(result.sourceWindow);
       setMobileView('analysis');
       setStatus('idle');
@@ -1323,8 +1548,8 @@ export function Workbench() {
       return;
     }
 
-    if (!understanding) {
-      setError('请先完成理解确认');
+    if (!confirmedUnderstanding) {
+      setError('请先确认理解草稿');
       return;
     }
 
@@ -1336,7 +1561,7 @@ export function Workbench() {
       fileName,
       mode,
       sourceText: sourceText.trim(),
-      understanding,
+      understanding: confirmedUnderstanding,
     };
 
     try {
@@ -1441,6 +1666,107 @@ export function Workbench() {
     }
   }
 
+  function handleConfirmUnderstanding() {
+    if (!understandingDraft || status !== 'idle') return;
+
+    setConfirmedUnderstanding(cloneUnderstandingResult(understandingDraft));
+    setError('');
+  }
+
+  function handleProjectNameChange(value: string) {
+    const nextValue = value;
+    updateUnderstandingDraft((current) => {
+      if (nextValue === current.projectName) return current;
+      return {
+        ...current,
+        projectName: nextValue,
+      };
+    });
+  }
+
+  function handleSectionSummaryChange(
+    key: 'projectPositioning' | 'targetCustomer' | 'productProgress' | 'financingProgress',
+    value: string,
+  ) {
+    const nextValue = value;
+    updateUnderstandingDraft((current) => {
+      if (nextValue === current[key].summary) return current;
+      return {
+        ...current,
+        [key]: {
+          ...current[key],
+          summary: nextValue,
+        },
+      };
+    });
+  }
+
+  function handleBusinessModelSummaryChange(value: string) {
+    const nextValue = value;
+    updateUnderstandingDraft((current) => {
+      if (nextValue === current.businessModelDiagnosis.summary) return current;
+      return {
+        ...current,
+        businessModelDiagnosis: {
+          ...current.businessModelDiagnosis,
+          summary: nextValue,
+        },
+      };
+    });
+  }
+
+  function handleBusinessModelItemSummaryChange(
+    key: UnderstandingResult['businessModelDiagnosis']['items'][number]['key'],
+    value: string,
+  ) {
+    const nextValue = value;
+    updateUnderstandingDraft((current) => {
+      const nextItems = current.businessModelDiagnosis.items.map((item) =>
+        item.key === key && item.summary !== nextValue
+          ? {
+              ...item,
+              summary: nextValue,
+            }
+          : item,
+      );
+
+      const didChange = nextItems.some(
+        (item, index) => item !== current.businessModelDiagnosis.items[index],
+      );
+      if (!didChange) return current;
+
+      return {
+        ...current,
+        businessModelDiagnosis: {
+          ...current.businessModelDiagnosis,
+          items: nextItems,
+        },
+      };
+    });
+  }
+
+  function handleKeyUnknownsChange(value: string) {
+    const nextUnknowns = value
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const nextSerialized = nextUnknowns.join('\n');
+
+    updateUnderstandingDraft((current) => {
+      if (nextSerialized === current.businessModelDiagnosis.keyUnknowns.join('\n')) {
+        return current;
+      }
+
+      return {
+        ...current,
+        businessModelDiagnosis: {
+          ...current.businessModelDiagnosis,
+          keyUnknowns: nextUnknowns,
+        },
+      };
+    });
+  }
+
   return (
     <div className="min-h-screen bg-[color:var(--bg)] text-[color:var(--ink)]">
       <MobileViewTabs value={mobileView} onChange={setMobileView} />
@@ -1486,7 +1812,26 @@ export function Workbench() {
                     ) : (
                       <CheckCircle2 size={15} />
                     )}
-                    {status === 'understanding' ? getStatusLabel(status) : '理解确认'}
+                    {status === 'understanding'
+                      ? getStatusLabel(status)
+                      : understandingDraft
+                        ? '重新生成理解'
+                        : '理解确认'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmUnderstanding}
+                    disabled={!availability.canConfirmUnderstanding}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
+                      availability.canConfirmUnderstanding
+                        ? 'border border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
+                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
+                      'disabled:cursor-not-allowed disabled:opacity-100',
+                    )}
+                  >
+                    <CheckCircle2 size={15} />
+                    {confirmationState === 'confirmed' ? '已确认理解' : '确认理解'}
                   </button>
                   <button
                     type="button"
@@ -1563,15 +1908,27 @@ export function Workbench() {
             <aside className={cn(mobileView !== 'analysis' ? 'hidden lg:block' : '', 'lg:sticky lg:top-4 lg:self-start')}>
               <AnalysisPane
                 mode={mode}
-                understanding={understanding}
+                understandingDraft={understandingDraft}
+                confirmationState={confirmationState}
                 analysis={analysis}
                 sourceWindow={sourceWindow}
                 activeLayer={activeLayer}
                 onActiveLayerChange={setActiveLayer}
+                onProjectNameChange={handleProjectNameChange}
+                onSectionSummaryChange={handleSectionSummaryChange}
+                onBusinessModelSummaryChange={handleBusinessModelSummaryChange}
+                onBusinessModelItemSummaryChange={handleBusinessModelItemSummaryChange}
+                onKeyUnknownsChange={handleKeyUnknownsChange}
+                onConfirmUnderstanding={handleConfirmUnderstanding}
                 question={question}
                 onQuestionChange={setQuestion}
                 onAsk={handleAsk}
                 status={status}
+                canEditUnderstanding={status === 'idle' && Boolean(understandingDraft)}
+                canConfirmUnderstanding={
+                  availability.canConfirmUnderstanding &&
+                  confirmationState !== 'confirmed'
+                }
                 canPrepareFollowUp={availability.canPrepareFollowUp}
                 canAsk={availability.canAsk}
                 followUpHistory={followUpHistory}

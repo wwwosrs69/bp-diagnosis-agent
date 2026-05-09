@@ -20,13 +20,82 @@ import { appendFollowUpTurn, cacheAnalysisSession, createSession, getCachedAnaly
 const ANALYZE_CHAR_LIMIT = 24000;
 const FOLLOW_UP_CHAR_LIMIT = 18000;
 
-export function parseModelJson(content: string) {
-  const trimmed = content.trim();
-  const parsed = JSON.parse(trimmed);
+function stripJsonCodeFence(content: string) {
+  const match = content.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : content;
+}
+
+function removeTrailingCommas(content: string) {
+  let result = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < content.length; index += 1) {
+    const char = content[index];
+
+    if (inString) {
+      result += char;
+
+      if (escaped) {
+        escaped = false;
+      } else if (char === '\\') {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      result += char;
+      continue;
+    }
+
+    if (char === ',') {
+      let lookahead = index + 1;
+      while (lookahead < content.length && /\s/.test(content[lookahead] ?? '')) {
+        lookahead += 1;
+      }
+
+      const nextChar = content[lookahead];
+      if (nextChar === '}' || nextChar === ']') {
+        continue;
+      }
+    }
+
+    result += char;
+  }
+
+  return result;
+}
+
+function parseJsonObject(content: string) {
+  const parsed = JSON.parse(content);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('模型返回格式无效，期望 JSON 对象');
   }
   return parsed;
+}
+
+export function parseModelJson(content: string) {
+  const trimmed = content.trim();
+  const normalized = stripJsonCodeFence(trimmed);
+  const repaired = removeTrailingCommas(normalized);
+  const candidates = [...new Set([trimmed, normalized, repaired])];
+
+  let lastError: Error | undefined;
+  for (const candidate of candidates) {
+    try {
+      return parseJsonObject(candidate);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error('模型返回 JSON 解析失败');
+    }
+  }
+
+  const snippet = trimmed.replace(/\s+/g, ' ').slice(0, 240);
+  throw new Error(`${lastError?.message ?? '模型返回 JSON 解析失败'}；原始片段：${snippet}`);
 }
 
 function buildSourceWindow(sourceText: string): SourceWindow {

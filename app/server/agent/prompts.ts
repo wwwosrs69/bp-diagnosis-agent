@@ -72,7 +72,7 @@ function buildConfirmedUnderstandingBlock(understanding: UnderstandingResult) {
   const businessModelItems = understanding.businessModelDiagnosis.items
     .map(
       (item) =>
-        `- ${item.label}（${item.status}）：${item.summary}`,
+        `- ${item.label}：${item.summary}`,
     )
     .join('\n');
   const keyUnknowns = understanding.businessModelDiagnosis.keyUnknowns
