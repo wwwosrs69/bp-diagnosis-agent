@@ -2,7 +2,7 @@ import { serverConfig } from '../config';
 
 const DEEPSEEK_TIMEOUT_MS = 60000;
 const DEEPSEEK_API_BASE_URL = 'https://api.deepseek.com';
-const DEEPSEEK_MODEL = 'deepseek-v4-pro';
+const DEEPSEEK_MODEL = 'deepseek-v4-flash';
 
 type JsonObject = Record<string, unknown>;
 

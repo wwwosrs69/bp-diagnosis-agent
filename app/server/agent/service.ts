@@ -1,7 +1,20 @@
-import type { AnalysisMode, SourceWindow } from '../../shared/analysis';
+import type { AnalysisMode, SourceWindow, UnderstandingResult } from '../../shared/analysis';
 import { deepseekChat } from './deepseek';
-import { buildDiagnoseL1Prompt, buildDiagnoseL2Prompt, buildDiagnoseL3Prompt, buildFollowUpPrompt, buildSynthesizePrompt } from './prompts';
-import { buildFollowUpHistoryContext, buildReportMarkdown, mergeAnalysis, normalizeFollowUpResult } from './scoring';
+import {
+  buildDiagnoseL1Prompt,
+  buildDiagnoseL2Prompt,
+  buildDiagnoseL3Prompt,
+  buildFollowUpPrompt,
+  buildSynthesizePrompt,
+  buildUnderstandPrompt,
+} from './prompts';
+import {
+  buildFollowUpHistoryContext,
+  buildReportMarkdown,
+  mergeAnalysis,
+  normalizeFollowUpResult,
+  normalizeUnderstandingResult,
+} from './scoring';
 import { appendFollowUpTurn, cacheAnalysisSession, createSession, getCachedAnalysisSession, getSession } from './session-store';
 
 const ANALYZE_CHAR_LIMIT = 24000;
@@ -30,10 +43,29 @@ function buildSourceWindow(sourceText: string): SourceWindow {
   };
 }
 
+export async function runUnderstanding(input: {
+  sourceText: string;
+}) {
+  const sourceWindow = buildSourceWindow(input.sourceText);
+  const content = await deepseekChat([
+    { role: 'user', content: buildUnderstandPrompt({
+      sourceText: input.sourceText,
+      sourceWindow,
+    }) },
+  ]);
+  const understanding = normalizeUnderstandingResult(parseModelJson(content));
+
+  return {
+    understanding,
+    sourceWindow,
+  };
+}
+
 export async function runAnalysis(input: {
   fileName: string;
   mode: AnalysisMode;
   sourceText: string;
+  understanding: UnderstandingResult;
 }) {
   const sourceWindow = buildSourceWindow(input.sourceText);
   const cachedSession = getCachedAnalysisSession(input);
@@ -46,6 +78,7 @@ export async function runAnalysis(input: {
   }
 
   const commonInput = {
+    understanding: input.understanding,
     sourceText: input.sourceText,
     sourceWindow,
   };
@@ -71,6 +104,7 @@ export async function runAnalysis(input: {
   const synthesizeContent = await deepseekChat([
     { role: 'user', content: buildSynthesizePrompt({
       mode: input.mode,
+      understanding: input.understanding,
       sourceText: input.sourceText,
       sourceWindow,
       l1Result: l1Raw,
@@ -85,6 +119,7 @@ export async function runAnalysis(input: {
     fileName: input.fileName,
     mode: input.mode,
     sourceText: input.sourceText,
+    understanding: input.understanding,
     analysis,
     sourceWindow,
     followUpHistory: [],

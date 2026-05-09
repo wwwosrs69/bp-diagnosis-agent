@@ -28,6 +28,8 @@ import {
   type RedFlag,
   type RewriteSuggestion,
   type Severity,
+  type UnderstandingResult,
+  type UnderstandingSection,
 } from '../../shared/analysis';
 
 type JsonRecord = Record<string, unknown>;
@@ -53,6 +55,23 @@ function expectNonEmptyString(value: unknown, label: string) {
   return value.trim();
 }
 
+function readOptionalNonEmptyString(value: unknown) {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function readOptionalNonNegativeInteger(value: unknown) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    return undefined;
+  }
+
+  return value;
+}
+
 function expectStringArray(value: unknown, label: string) {
   if (!Array.isArray(value)) {
     throw new Error(`${label} 缺失或格式错误`);
@@ -71,32 +90,29 @@ function expectEvidence(value: unknown, label: string): EvidenceRef[] {
       quote: expectNonEmptyString(record.quote, `${label}[${index}].quote`),
     };
 
-    if (record.section !== undefined) {
-      evidence.section = expectNonEmptyString(record.section, `${label}[${index}].section`);
+    const section = readOptionalNonEmptyString(record.section);
+    if (section !== undefined) {
+      evidence.section = section;
     }
-    if (record.pageIndex !== undefined) {
-      if (typeof record.pageIndex !== 'number' || !Number.isInteger(record.pageIndex) || record.pageIndex < 0) {
-        throw new Error(`${label}[${index}].pageIndex 格式错误`);
-      }
-      evidence.pageIndex = record.pageIndex;
+
+    const pageIndex = readOptionalNonNegativeInteger(record.pageIndex);
+    if (pageIndex !== undefined) {
+      evidence.pageIndex = pageIndex;
     }
-    if (record.paragraphIndex !== undefined) {
-      if (typeof record.paragraphIndex !== 'number' || !Number.isInteger(record.paragraphIndex) || record.paragraphIndex < 0) {
-        throw new Error(`${label}[${index}].paragraphIndex 格式错误`);
-      }
-      evidence.paragraphIndex = record.paragraphIndex;
+
+    const paragraphIndex = readOptionalNonNegativeInteger(record.paragraphIndex);
+    if (paragraphIndex !== undefined) {
+      evidence.paragraphIndex = paragraphIndex;
     }
-    if (record.charStart !== undefined) {
-      if (typeof record.charStart !== 'number' || !Number.isInteger(record.charStart) || record.charStart < 0) {
-        throw new Error(`${label}[${index}].charStart 格式错误`);
-      }
-      evidence.charStart = record.charStart;
+
+    const charStart = readOptionalNonNegativeInteger(record.charStart);
+    if (charStart !== undefined) {
+      evidence.charStart = charStart;
     }
-    if (record.charEnd !== undefined) {
-      if (typeof record.charEnd !== 'number' || !Number.isInteger(record.charEnd) || record.charEnd < 0) {
-        throw new Error(`${label}[${index}].charEnd 格式错误`);
-      }
-      evidence.charEnd = record.charEnd;
+
+    const charEnd = readOptionalNonNegativeInteger(record.charEnd);
+    if (charEnd !== undefined) {
+      evidence.charEnd = charEnd;
     }
 
     return evidence;
@@ -200,6 +216,38 @@ function normalizeBusinessModelDiagnosis(raw: unknown): BusinessModelDiagnosis {
       expectArrayRange(items, 2, 5, 'businessModelDiagnosis.keyUnknowns');
       return items;
     })(),
+  };
+}
+
+function normalizeUnderstandingSection(raw: unknown, label: string): UnderstandingSection {
+  const record = expectRecord(raw, label);
+  return {
+    summary: expectNonEmptyString(record.summary, `${label}.summary`),
+    evidence: expectEvidence(record.evidence, `${label}.evidence`),
+  };
+}
+
+export function normalizeUnderstandingResult(raw: unknown): UnderstandingResult {
+  const record = expectRecord(raw, 'understanding');
+  return {
+    projectName: expectNonEmptyString(record.projectName, 'understanding.projectName'),
+    projectPositioning: normalizeUnderstandingSection(
+      record.projectPositioning,
+      'understanding.projectPositioning',
+    ),
+    targetCustomer: normalizeUnderstandingSection(
+      record.targetCustomer,
+      'understanding.targetCustomer',
+    ),
+    productProgress: normalizeUnderstandingSection(
+      record.productProgress,
+      'understanding.productProgress',
+    ),
+    financingProgress: normalizeUnderstandingSection(
+      record.financingProgress,
+      'understanding.financingProgress',
+    ),
+    businessModelDiagnosis: normalizeBusinessModelDiagnosis(record.businessModelDiagnosis),
   };
 }
 

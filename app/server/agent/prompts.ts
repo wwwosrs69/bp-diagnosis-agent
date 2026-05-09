@@ -1,4 +1,10 @@
-import { MODE_LABEL, type AnalysisMode, type AnalysisResult, type SourceWindow } from '../../shared/analysis';
+import {
+  MODE_LABEL,
+  type AnalysisMode,
+  type AnalysisResult,
+  type SourceWindow,
+  type UnderstandingResult,
+} from '../../shared/analysis';
 
 const PREAMBLE = `你是一个看过 500+ 份商业计划书的 BP 诊断专家。
 你的工作不是总结文档，而是找出问题、定位硬伤、给出可直接执行的改稿建议。
@@ -17,6 +23,26 @@ const PREAMBLE = `你是一个看过 500+ 份商业计划书的 BP 诊断专家�
 - weak：提到了但论证严重不足，读者无法判断是否可信，需要重写
 - missing：几乎没有相关内容，或内容完全不可用，需要从零补上
 
+`;
+
+const UNDERSTANDING_PREAMBLE = `你现在只做第一步：理解确认。
+你的任务不是打分，不是挑问题，而是先把这份 BP 的核心意思读准，供用户确认。
+
+硬约束：
+1. 输出必须是合法 JSON，不要输出 markdown。
+2. 只能基于提供的 BP 文本做判断，不要编造原文中没有的数据和结论。
+3. 输出语言为中文。
+4. 每个字段都必须提供 evidence，对应 quote 必须是原文原句；如果原文确实没有相关内容，evidence 返回 []，summary 必须明确写"原文未涉及"或"原文未明确"。
+5. schema 中要求的字段都必须输出，不要省略，不要输出 null。
+6. 这里的"目标对象"指这个产品真正想卖给谁、谁会买单或主导采购，不是这份 BP 打算讲给谁听。
+7. "当前进展"必须拆成产品进展和融资进展两部分。
+8. "项目定位"必须写成一句完整的话，像摘要一样说明项目做什么、靠什么成立、当前突破点是什么；如果原文没有写清突破点，要直接指出原文未明确。
+9. evidence 对象默认只输出 {"quote":"原文短句"}。除非你非常确定，否则不要输出 section、pageIndex、paragraphIndex、charStart、charEnd 这些可选字段。
+10. 严禁输出空字符串、null、占位符字段。不要输出 "section": ""，不要输出 "pageIndex": 0 这种猜测值。
+11. 如果某个 summary 写了"原文未涉及"或"原文未明确"，对应 evidence 必须是 []。
+12. 严禁从常识反推原文没有写出的信息。不要补写采购决策人、交付模式、定价方式、融资轮次细节等未在原文出现的内容。
+13. 对六问里的 missing 项，summary 必须直接写"原文未涉及……"或"原文未明确……"，不要写"推测""可能""大概率"。
+14. 不要在 summary 里举原文未出现的示例或备选项。不要用括号补充可能角色、可能模式、可能定价，也不要出现"如"、"例如"、"等"这类展开词。
 `;
 
 function buildInputWindowBlock(sourceWindow: SourceWindow, chars: number) {
@@ -42,19 +68,140 @@ function buildSynthesizeLens(mode: AnalysisMode) {
 - scenarioVerdict 要直接回答：这份 BP 拿去融资，投资人最可能因为什么不投。`;
 }
 
+function buildConfirmedUnderstandingBlock(understanding: UnderstandingResult) {
+  const businessModelItems = understanding.businessModelDiagnosis.items
+    .map(
+      (item) =>
+        `- ${item.label}（${item.status}）：${item.summary}`,
+    )
+    .join('\n');
+  const keyUnknowns = understanding.businessModelDiagnosis.keyUnknowns
+    .map((item) => `- ${item}`)
+    .join('\n');
+
+  return `已确认的前置理解（用户已看过并确认）：
+- 项目名称：${understanding.projectName}
+- 项目定位：${understanding.projectPositioning.summary}
+- 目标对象：${understanding.targetCustomer.summary}
+- 产品进展：${understanding.productProgress.summary}
+- 融资进展：${understanding.financingProgress.summary}
+- 六问结构总述：${understanding.businessModelDiagnosis.summary}
+${businessModelItems}
+- 当前仍待确认的信息：
+${keyUnknowns}
+
+使用要求：
+- 你可以把这份已确认理解当作阅读坐标，但不能脱离原文证据做新结论。
+- 如果已确认理解和 BP 原文存在冲突，要在诊断里明确指出冲突，而不是默默沿用。`;
+}
+
 // ---------------------------------------------------------------------------
-// Phase 1: DIAGNOSE — L1 文档基础层
+// Phase 0: UNDERSTAND
 // ---------------------------------------------------------------------------
 
-export function buildDiagnoseL1Prompt(input: {
+export function buildUnderstandPrompt(input: {
   sourceText: string;
   sourceWindow: SourceWindow;
 }) {
   const { sourceText, sourceWindow } = input;
 
+  return `你现在要完成理解确认。
+
+${UNDERSTANDING_PREAMBLE}
+
+请先回答五件事：
+1. 这个项目到底在做什么。用一句像摘要一样的话说清楚项目定位。
+2. 这个产品真正想卖给谁。优先写真实付费方或采购主导方。
+3. 这个项目当前的产品进展如何。
+4. 这个项目当前的融资进展如何。
+5. 用六问结构梳理这家公司当前对商业模式的表达情况：
+   - 谁付费
+   - 为什么持续付费
+   - 收入如何形成并增长
+   - 项目制还是产品化
+   - 单位经济是否站得住
+   - 扩张路径是否可重复
+
+输出要求：
+- 不要提前做 L1/L2/L3 评分。
+- 这里的目标是给用户一个可确认的前置理解，所以表达要简洁、可直接阅读。
+- 每个顶层字段都要有 evidence，方便用户核对。
+- 如果融资进展、产品进展或六问中的某一项原文没有明确写，请直接写"原文未涉及"或"原文未明确"，不要自行补全。
+- 如果原文只写了客群，没有写具体采购人，就明确写"具体采购角色原文未明确"。
+- 如果原文没有写清项目制还是产品化、如何收费、谁拍板购买，就不要猜。
+- 先在脑中完成一次自检，再输出 JSON：
+  1. 顶层 6 个字段都存在。
+  2. 每个 evidence 要么是 []，要么是对象数组，且每个对象至少有非空 quote。
+  3. businessModelDiagnosis.items 恰好 6 项，key 和 label 必须与下方骨架完全一致。
+
+${buildInputWindowBlock(sourceWindow, sourceWindow.analyzedChars)}
+
+返回 JSON 对象，字段如下：
+{
+  "projectName": "字符串；如果原文未明确项目名，写'项目名称未明确'",
+  "projectPositioning": {
+    "summary": "字符串，1 句话，30-80字；像摘要一样说明项目做什么、靠什么成立、取得了什么突破；若原文未明确突破点，要直接点出",
+    "evidence": [{ "quote": "原文短句" }]
+  },
+  "targetCustomer": {
+    "summary": "字符串，20-80字；说明这个产品卖给谁，不是讲给谁听",
+    "evidence": [{ "quote": "原文短句" }]
+  },
+  "productProgress": {
+    "summary": "字符串，20-80字；概括产品、试点、用户、落地里程碑等当前进展",
+    "evidence": [{ "quote": "原文短句" }]
+  },
+  "financingProgress": {
+    "summary": "字符串，20-80字；概括已融资、计划融资、融资用途或原文未涉及",
+    "evidence": [{ "quote": "原文短句" }]
+  },
+  "businessModelDiagnosis": {
+    "summary": "字符串，50-120字",
+    "items": [
+      {
+        "key": "payer|paymentDriver|revenuePath|deliveryModel|unitEconomics|expansionPath",
+        "label": "中文",
+        "status": "clear|partial|missing",
+        "summary": "字符串，20-80字",
+        "evidence": [{ "quote": "原文短句" }]
+      }
+    ],
+    "keyUnknowns": ["字符串，写成还缺什么信息才能确认六问"]
+  }
+}
+
+约束：
+- businessModelDiagnosis.items 固定 6 项：payer/paymentDriver/revenuePath/deliveryModel/unitEconomics/expansionPath。
+- businessModelDiagnosis.items 的 label 也固定，必须分别是：谁付费、为什么持续付费、收入如何形成并增长、项目制还是产品化、单位经济是否站得住、扩张路径是否可重复。
+- businessModelDiagnosis.items 建议严格按上面顺序输出，不要换 key，不要少项，不要多项。
+- businessModelDiagnosis.keyUnknowns 输出 2-5 条。
+- 所有 evidence 对象优先只保留 quote 字段；只有在你能给出真实且非空的 section/pageIndex 时才允许额外带上。
+- 正向模板：
+  - 客群明确但采购角色不明确时，写："面向中小企业，具体采购角色原文未明确。"
+  - 交付模式缺失时，写："原文未明确交付模式是项目制还是产品化。"
+  - 收入模式缺失时，写："原文未涉及收入形成方式及增长路径。"
+
+BP 正文：
+${sourceText.slice(0, sourceWindow.analyzedChars)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1: DIAGNOSE — L1 文档基础层
+// ---------------------------------------------------------------------------
+
+export function buildDiagnoseL1Prompt(input: {
+  understanding: UnderstandingResult;
+  sourceText: string;
+  sourceWindow: SourceWindow;
+}) {
+  const { understanding, sourceText, sourceWindow } = input;
+
   return `你现在要完成 L1 文档基础层诊断。
 
 ${PREAMBLE}这一步只关注文档本身的质量，不评估商业逻辑，不做综合判断。
+${buildConfirmedUnderstandingBlock(understanding)}
+
+你现在是在这份已确认理解的基础上检查文档本身是否把该讲的内容讲清楚。
 你要检查四个维度：完整性、结构清晰度、表达质量、数据一致性。
 同时扫描关键要素缺失和红旗项。
 
@@ -112,14 +259,18 @@ ${sourceText.slice(0, sourceWindow.analyzedChars)}`;
 // ---------------------------------------------------------------------------
 
 export function buildDiagnoseL2Prompt(input: {
+  understanding: UnderstandingResult;
   sourceText: string;
   sourceWindow: SourceWindow;
 }) {
-  const { sourceText, sourceWindow } = input;
+  const { understanding, sourceText, sourceWindow } = input;
 
   return `你现在要完成 L2 通用商业层诊断。
 
 ${PREAMBLE}这一步只关注商业逻辑，不关注文档排版质量，不做综合判断。
+${buildConfirmedUnderstandingBlock(understanding)}
+
+你现在是在这份已确认理解的基础上检查商业逻辑是否站得住。
 你要检查六个维度：痛点、市场、解决方案、牵引力、商业模式、团队。
 同时对商业模式做深度拆解（businessModelDiagnosis）。
 
@@ -194,10 +345,11 @@ ${sourceText.slice(0, sourceWindow.analyzedChars)}`;
 
 export function buildDiagnoseL3Prompt(input: {
   mode: AnalysisMode;
+  understanding: UnderstandingResult;
   sourceText: string;
   sourceWindow: SourceWindow;
 }) {
-  const { mode, sourceText, sourceWindow } = input;
+  const { mode, understanding, sourceText, sourceWindow } = input;
 
   const competitionLens = `场景视角（比赛模式）：
 你要站在"评委 + 答辩教练"的视角做诊断。
@@ -256,6 +408,9 @@ export function buildDiagnoseL3Prompt(input: {
   return `你现在要完成 L3 场景动态层诊断。
 
 ${PREAMBLE}这一步只关注${MODE_LABEL[mode]}场景下的专项维度，不重复 L1/L2 的内容。
+${buildConfirmedUnderstandingBlock(understanding)}
+
+你现在是在这份已确认理解的基础上，从${MODE_LABEL[mode]}视角看这份 BP 是否够用。
 你要按场景视角检查这份 BP 的薄弱点，给出具体诊断和建议。
 
 ${lens}
@@ -279,13 +434,14 @@ ${sourceText.slice(0, sourceWindow.analyzedChars)}`;
 
 export function buildSynthesizePrompt(input: {
   mode: AnalysisMode;
+  understanding: UnderstandingResult;
   sourceText: string;
   sourceWindow: SourceWindow;
   l1Result: unknown;
   l2Result: unknown;
   l3Result: unknown;
 }) {
-  const { mode, sourceText, sourceWindow, l1Result, l2Result, l3Result } = input;
+  const { mode, understanding, sourceText, sourceWindow, l1Result, l2Result, l3Result } = input;
 
   return `你现在要完成第二步：基于三层诊断结果，做综合判断。
 
@@ -297,6 +453,8 @@ ${PREAMBLE}第一步已经分别完成了 L1（文档基础层）、L2（通用�
 5. 写总体判断 — 综合三层诊断给出 overall 评价
 
 分析模式：${MODE_LABEL[mode]}
+
+${buildConfirmedUnderstandingBlock(understanding)}
 
 ${buildSynthesizeLens(mode)}
 

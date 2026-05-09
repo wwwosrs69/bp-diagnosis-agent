@@ -3,7 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { AnalysisMode } from '../shared/analysis';
 import { serverConfig } from './config';
-import { renderReport, runAnalysis, runFollowUp } from './agent/service';
+import { normalizeUnderstandingResult } from './agent/scoring';
+import { renderReport, runAnalysis, runFollowUp, runUnderstanding } from './agent/service';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '..', 'dist');
@@ -26,6 +27,15 @@ function expectMode(value: unknown): AnalysisMode {
   throw new RequestError('缺少分析模式');
 }
 
+function expectUnderstanding(value: unknown) {
+  try {
+    return normalizeUnderstandingResult(value);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '格式错误';
+    throw new RequestError(`缺少或无法识别理解确认结果: ${detail}`);
+  }
+}
+
 function routeError(error: unknown, fallback: string) {
   const statusCode = error instanceof RequestError ? error.statusCode : 500;
   const message = error instanceof Error ? error.message : fallback;
@@ -35,16 +45,37 @@ function routeError(error: unknown, fallback: string) {
 function createApiRouter() {
   const router = Router();
 
+  router.post('/understand', async (req, res) => {
+    try {
+      const sourceText = expectBodyString(req.body?.sourceText, '缺少文档内容');
+
+      const result = await runUnderstanding({
+        sourceText,
+      });
+
+      res.json({
+        understanding: result.understanding,
+        sourceWindow: result.sourceWindow,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      const { statusCode, message } = routeError(error, '理解确认失败');
+      res.status(statusCode).json({ error: message });
+    }
+  });
+
   router.post('/analyze', async (req, res) => {
     try {
       const sourceText = expectBodyString(req.body?.sourceText, '缺少文档内容');
       const fileName = expectBodyString(req.body?.fileName, '缺少文件名');
       const mode = expectMode(req.body?.mode);
+      const understanding = expectUnderstanding(req.body?.understanding);
 
       const result = await runAnalysis({
         fileName,
         mode,
         sourceText,
+        understanding,
       });
 
       res.json({

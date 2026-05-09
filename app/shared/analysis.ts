@@ -76,6 +76,20 @@ export interface BusinessModelDiagnosis {
   keyUnknowns: string[];
 }
 
+export interface UnderstandingSection {
+  summary: string;
+  evidence: EvidenceRef[];
+}
+
+export interface UnderstandingResult {
+  projectName: string;
+  projectPositioning: UnderstandingSection;
+  targetCustomer: UnderstandingSection;
+  productProgress: UnderstandingSection;
+  financingProgress: UnderstandingSection;
+  businessModelDiagnosis: BusinessModelDiagnosis;
+}
+
 export interface MissingItem {
   label: string;
   present: boolean;
@@ -173,6 +187,12 @@ export interface AnalysisResult {
 export interface AnalyzeResponse {
   sessionId: string;
   analysis: AnalysisResult;
+  generatedAt: string;
+  sourceWindow: SourceWindow;
+}
+
+export interface UnderstandResponse {
+  understanding: UnderstandingResult;
   generatedAt: string;
   sourceWindow: SourceWindow;
 }

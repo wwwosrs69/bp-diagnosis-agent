@@ -14,6 +14,8 @@ import {
   type LayerDefinition,
   type LayerDimensionKey,
   type SourceWindow,
+  type UnderstandResponse,
+  type UnderstandingResult,
 } from '../shared/analysis';
 
 type JsonObject = Record<string, unknown>;
@@ -215,53 +217,94 @@ function parseDimensions(
 
 function parseBusinessModelDiagnosis(
   raw: unknown,
+  label = 'businessModelDiagnosis',
 ): AnalysisResult['layer2']['businessModelDiagnosis'] {
-  const record = expectJsonObject(raw, 'businessModelDiagnosis');
+  const record = expectJsonObject(raw, label);
   if (!Array.isArray(record.items)) {
-    throw new Error('businessModelDiagnosis.items格式无效');
+    throw new Error(`${label}.items格式无效`);
   }
 
   const items = record.items.map((item, index) =>
-    expectJsonObject(item, `businessModelDiagnosis.items[${index}]`),
+    expectJsonObject(item, `${label}.items[${index}]`),
   );
   const keys = items.map((item) =>
-    expectNonEmptyString(item.key, 'businessModelDiagnosis.items.key'),
+    expectNonEmptyString(item.key, `${label}.items.key`),
   );
-  ensureUniqueKeys(keys, 'businessModelDiagnosis.items');
-  expectArrayLength(items, BUSINESS_MODEL_DIAGNOSIS_ITEMS.length, 'businessModelDiagnosis.items');
+  ensureUniqueKeys(keys, `${label}.items`);
+  expectArrayLength(items, BUSINESS_MODEL_DIAGNOSIS_ITEMS.length, `${label}.items`);
 
   const keyUnknowns = expectStringArray(
     record.keyUnknowns,
-    'businessModelDiagnosis.keyUnknowns',
+    `${label}.keyUnknowns`,
   );
-  expectArrayRange(keyUnknowns, 2, 5, 'businessModelDiagnosis.keyUnknowns');
+  expectArrayRange(keyUnknowns, 2, 5, `${label}.keyUnknowns`);
 
   return {
-    summary: expectNonEmptyString(record.summary, 'businessModelDiagnosis.summary'),
+    summary: expectNonEmptyString(record.summary, `${label}.summary`),
     items: BUSINESS_MODEL_DIAGNOSIS_ITEMS.map((definition) => {
-      const matched = findByKey(items, definition.key, 'businessModelDiagnosis.items');
+      const matched = findByKey(items, definition.key, `${label}.items`);
       return {
         key: definition.key,
         label: expectNonEmptyString(
           matched.label,
-          `businessModelDiagnosis.${definition.key}.label`,
+          `${label}.${definition.key}.label`,
         ),
         status: expectEnum(
           matched.status,
-          `businessModelDiagnosis.${definition.key}.status`,
+          `${label}.${definition.key}.status`,
           DIAGNOSIS_STATUS,
         ),
         summary: expectNonEmptyString(
           matched.summary,
-          `businessModelDiagnosis.${definition.key}.summary`,
+          `${label}.${definition.key}.summary`,
         ),
         evidence: expectEvidence(
           matched.evidence,
-          `businessModelDiagnosis.${definition.key}.evidence`,
+          `${label}.${definition.key}.evidence`,
         ),
       };
     }),
     keyUnknowns,
+  };
+}
+
+function parseUnderstandingSection(
+  raw: unknown,
+  label: string,
+): UnderstandingResult['projectPositioning'] {
+  const record = expectJsonObject(raw, label);
+
+  return {
+    summary: expectNonEmptyString(record.summary, `${label}.summary`),
+    evidence: expectEvidence(record.evidence, `${label}.evidence`),
+  };
+}
+
+function parseUnderstandingResult(raw: unknown): UnderstandingResult {
+  const record = expectJsonObject(raw, 'understanding');
+
+  return {
+    projectName: expectNonEmptyString(record.projectName, 'understanding.projectName'),
+    projectPositioning: parseUnderstandingSection(
+      record.projectPositioning,
+      'understanding.projectPositioning',
+    ),
+    targetCustomer: parseUnderstandingSection(
+      record.targetCustomer,
+      'understanding.targetCustomer',
+    ),
+    productProgress: parseUnderstandingSection(
+      record.productProgress,
+      'understanding.productProgress',
+    ),
+    financingProgress: parseUnderstandingSection(
+      record.financingProgress,
+      'understanding.financingProgress',
+    ),
+    businessModelDiagnosis: parseBusinessModelDiagnosis(
+      record.businessModelDiagnosis,
+      'understanding.businessModelDiagnosis',
+    ),
   };
 }
 
@@ -572,20 +615,38 @@ async function readJsonObject(response: Response) {
   return data;
 }
 
-async function throwApiError(response: Response, fallbackMessage: string): Promise<never> {
+async function throwApiError(response: Response): Promise<never> {
   const data = await readJsonObject(response);
-  throw new Error(expectNonEmptyString(data.error, fallbackMessage));
+  throw new Error(expectNonEmptyString(data.error, 'error'));
+}
+
+function buildUnderstandPayload(payload: {
+  sourceText: string;
+}) {
+  return {
+    sourceText: expectNonEmptyString(payload.sourceText, 'sourceText'),
+  };
 }
 
 function buildAnalyzePayload(payload: {
   fileName: string;
   mode: AnalysisMode;
   sourceText: string;
+  understanding: UnderstandingResult;
 }) {
   return {
     fileName: expectNonEmptyString(payload.fileName, 'fileName'),
     mode: expectMode(payload.mode),
     sourceText: expectNonEmptyString(payload.sourceText, 'sourceText'),
+    understanding: parseUnderstandingResult(payload.understanding),
+  };
+}
+
+function parseUnderstandResponse(data: JsonObject): UnderstandResponse {
+  return {
+    understanding: parseUnderstandingResult(data.understanding),
+    generatedAt: expectNonEmptyString(data.generatedAt, 'generatedAt'),
+    sourceWindow: expectSourceWindow(data.sourceWindow),
   };
 }
 
@@ -638,10 +699,28 @@ function buildReportFileName(fileName: string) {
   return `${fileName.replace(/\.[^.]+$/, '')}-report.md`;
 }
 
+export async function understandDocument(payload: {
+  sourceText: string;
+}) {
+  const requestBody = buildUnderstandPayload(payload);
+  const response = await fetch('/api/understand', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(requestBody),
+  });
+
+  if (!response.ok) {
+    await throwApiError(response);
+  }
+
+  return parseUnderstandResponse(await readJsonObject(response));
+}
+
 export async function analyzeDocument(payload: {
   fileName: string;
   mode: AnalysisMode;
   sourceText: string;
+  understanding: UnderstandingResult;
 }) {
   const requestBody = buildAnalyzePayload(payload);
   const response = await fetch('/api/analyze', {
@@ -651,7 +730,7 @@ export async function analyzeDocument(payload: {
   });
 
   if (!response.ok) {
-    await throwApiError(response, '分析失败');
+    await throwApiError(response);
   }
 
   return parseAnalyzeResponse(await readJsonObject(response));
@@ -669,7 +748,7 @@ export async function askFollowUp(payload: {
   });
 
   if (!response.ok) {
-    await throwApiError(response, '追问失败');
+    await throwApiError(response);
   }
 
   return parseAskResponse(await readJsonObject(response));
@@ -687,7 +766,7 @@ export async function downloadReport(payload: {
   });
 
   if (!response.ok) {
-    await throwApiError(response, '报告导出失败');
+    await throwApiError(response);
   }
 
   const contentType = response.headers.get('content-type') || '';

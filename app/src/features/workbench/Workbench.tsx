@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   Upload,
 } from 'lucide-react';
-import { analyzeDocument, askFollowUp, downloadReport } from '../../api';
+import { analyzeDocument, askFollowUp, downloadReport, understandDocument } from '../../api';
 import { cn, readFileAsText, severityLabel, trimText } from '../../lib';
 import type {
   AnalysisMode,
@@ -26,6 +26,7 @@ import type {
   FollowUpTurn,
   Issue,
   SourceWindow,
+  UnderstandingResult,
 } from '../../../shared/analysis';
 function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -37,6 +38,7 @@ function Panel({ children, className }: { children: ReactNode; className?: strin
 import {
   LAYER_COPY,
   MODE_COPY,
+  type WorkbenchStatus,
   getDefaultSidebarSections,
   getStatusLabel,
   getWorkbenchAvailability,
@@ -71,6 +73,29 @@ const STATUS_ORDER: Record<DimensionStatus, number> = {
   weak: 2,
   missing: 1,
 };
+
+const WORKBENCH_SPLIT_CLASS =
+  'grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]';
+
+const DOCUMENT_FRAME_CLASS =
+  'mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.06)]';
+
+const DOCUMENT_BODY_CLASS =
+  'min-h-[560px] px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[680px]';
+
+const PDF_PREVIEW_HEIGHT_CLASS = 'h-[560px] w-full lg:h-[680px]';
+
+const UNDERSTANDING_STATUS_LABEL = {
+  clear: '清楚',
+  partial: '待确认',
+  missing: '缺失',
+} as const;
+
+const UNDERSTANDING_STATUS_TONE = {
+  clear: 'bg-emerald-50 text-emerald-700',
+  partial: 'bg-sky-50 text-sky-700',
+  missing: 'bg-red-50 text-red-700',
+} as const;
 
 function StatusBadge({ status }: { status: DimensionStatus }) {
   return (
@@ -220,6 +245,129 @@ function DimensionOverview({ dimensions }: { dimensions: DimensionResult[] }) {
   );
 }
 
+function UnderstandingStatusBadge({
+  status,
+}: {
+  status: keyof typeof UNDERSTANDING_STATUS_LABEL;
+}) {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+        UNDERSTANDING_STATUS_TONE[status],
+      )}
+    >
+      {UNDERSTANDING_STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+function UnderstandingBlock({
+  title,
+  summary,
+}: {
+  title: string;
+  summary: string;
+}) {
+  return (
+    <div className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
+      <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
+      <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{summary}</p>
+    </div>
+  );
+}
+
+function UnderstandingCard({
+  understanding,
+  sourceWindow,
+}: {
+  understanding: UnderstandingResult;
+  sourceWindow: SourceWindow | null;
+}) {
+  return (
+    <div className="border-b border-[color:var(--line)]">
+      <div className="px-5 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-lg font-semibold text-[color:var(--ink)]">理解确认</div>
+            <div className="mt-1 text-xs text-[color:var(--ink-muted)]">
+              先确认项目定位、目标对象、当前进展和六问结构，再进入三层分析。
+            </div>
+          </div>
+          {sourceWindow ? (
+            <div className="shrink-0 text-right">
+              <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+                输入窗口
+              </div>
+              <div className="mt-1 text-sm font-semibold text-[color:var(--ink)]">
+                {sourceWindow.analyzedChars} / {sourceWindow.sourceLength}
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <div className="mt-3 text-sm font-medium text-[color:var(--ink)]">
+          {understanding.projectName}
+        </div>
+      </div>
+
+      <UnderstandingBlock
+        title="项目定位"
+        summary={understanding.projectPositioning.summary}
+      />
+      <UnderstandingBlock
+        title="目标对象"
+        summary={understanding.targetCustomer.summary}
+      />
+      <UnderstandingBlock
+        title="产品进展"
+        summary={understanding.productProgress.summary}
+      />
+      <UnderstandingBlock
+        title="融资进展"
+        summary={understanding.financingProgress.summary}
+      />
+
+      <div className="border-t border-[color:var(--line)] px-5 py-4">
+        <div className="text-sm font-semibold text-[color:var(--ink)]">六问结构</div>
+        <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
+          {understanding.businessModelDiagnosis.summary}
+        </p>
+        <div className="mt-4 space-y-3">
+          {understanding.businessModelDiagnosis.items.map((item) => (
+            <div
+              key={item.key}
+              className="flex items-start justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
+                <div className="mt-1 text-sm leading-6 text-[color:var(--ink-soft)]">
+                  {item.summary}
+                </div>
+              </div>
+              <UnderstandingStatusBadge status={item.status} />
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 border-t border-[color:var(--line)] pt-4">
+          <div className="text-sm font-semibold text-[color:var(--ink)]">待确认信息</div>
+          <div className="mt-3 space-y-2">
+            {understanding.businessModelDiagnosis.keyUnknowns.map((item, index) => (
+              <div
+                key={`${item}-${index}`}
+                className="flex items-start gap-3 text-sm leading-6 text-[color:var(--ink-soft)]"
+              >
+                <span className="mt-[5px] text-[10px] text-[color:var(--brand)]">●</span>
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function IssueRow({ item, index }: { item: Issue; index: number }) {
   return (
     <div className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
@@ -358,7 +506,7 @@ function FollowUpPanel({
   question: string;
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
-  status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
+  status: WorkbenchStatus;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
@@ -369,6 +517,8 @@ function FollowUpPanel({
   const placeholder =
     status === 'reading'
       ? '文档解析中，完成后可继续追问'
+      : status === 'understanding'
+        ? '理解确认中，完成后可继续追问'
       : status === 'analyzing'
         ? '分析进行中，完成后可继续追问'
         : status === 'downloading'
@@ -451,7 +601,7 @@ function EmptyState({
   const pendingSections = modeCopy.pendingSections;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
+    <div className={WORKBENCH_SPLIT_CLASS}>
       <Panel className={cn('overflow-hidden rounded-[20px] lg:rounded-[24px]', mobileView !== 'document' ? 'hidden lg:block' : '')}>
         <div className="border-b border-[color:var(--line)] px-5 py-4">
           <div className="flex items-center justify-between">
@@ -461,11 +611,11 @@ function EmptyState({
         </div>
 
         <div className="border-b border-[color:var(--line)] bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
-          <div className="mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
+          <div className={DOCUMENT_FRAME_CLASS}>
             <div className="border-b border-[color:var(--line)] px-6 py-4 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">
               Document
             </div>
-            <div className="min-h-[560px] px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[680px]">
+            <div className={DOCUMENT_BODY_CLASS}>
               <div className="border-b border-[color:var(--line-soft)] pb-8">
                 <div className="text-[30px] font-semibold tracking-tight text-[color:var(--ink)] sm:text-[36px]">上传 BP</div>
                 <div className="mt-3 h-[1px] w-28 bg-[color:var(--line-soft)]" />
@@ -559,6 +709,7 @@ function DocumentPane({
   onToggleEditor,
   onSourceChange,
   sourceWindow,
+  processedLabel,
   sourceEditable,
 }: {
   fileName: string;
@@ -570,6 +721,7 @@ function DocumentPane({
   onToggleEditor: () => void;
   onSourceChange: (value: string) => void;
   sourceWindow: SourceWindow | null;
+  processedLabel: string;
   sourceEditable: boolean;
 }) {
   const deferredText = useDeferredValue(sourceText);
@@ -593,15 +745,20 @@ function DocumentPane({
       </div>
 
       <div className="border-b border-[color:var(--line)] bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
-        <div className="mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
+        <div className={DOCUMENT_FRAME_CLASS}>
+          <div className="border-b border-[color:var(--line)] px-6 py-4 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">
+            Document
+          </div>
           {previewKind === 'pdf' && previewUrl ? (
-            <iframe
-              title="BP PDF preview"
-              src={`${previewUrl}#toolbar=0&navpanes=0&scrollbar=1`}
-              className="h-[760px] w-full bg-white lg:h-[920px]"
-            />
+            <div className={DOCUMENT_BODY_CLASS}>
+              <iframe
+                title="BP PDF preview"
+                src={`${previewUrl}#toolbar=0&navpanes=0&scrollbar=1`}
+                className={PDF_PREVIEW_HEIGHT_CLASS}
+              />
+            </div>
           ) : (
-            <article className="space-y-10 px-6 py-8 sm:px-10 sm:py-10">
+            <article className={cn('space-y-10', DOCUMENT_BODY_CLASS)}>
               {sections.map((section, index) => (
                 <section key={section.key}>
                   <div className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--ink-muted)]">{String(index + 1).padStart(2, '0')}</div>
@@ -624,7 +781,9 @@ function DocumentPane({
           <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">{MODE_COPY[mode].title}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">分析字数</div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+            {processedLabel}
+          </div>
           <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">
             {sourceWindow ? `${sourceWindow.analyzedChars} / ${sourceWindow.sourceLength}` : '未生成'}
           </div>
@@ -648,7 +807,9 @@ function DocumentPane({
 
 function AnalysisPane({
   mode,
+  understanding,
   analysis,
+  sourceWindow,
   activeLayer,
   onActiveLayerChange,
   question,
@@ -660,13 +821,15 @@ function AnalysisPane({
   followUpHistory,
 }: {
   mode: AnalysisMode;
+  understanding: UnderstandingResult | null;
   analysis: AnalysisResult | null;
+  sourceWindow: SourceWindow | null;
   activeLayer: 'layer1' | 'layer2' | 'layer3';
   onActiveLayerChange: (next: 'layer1' | 'layer2' | 'layer3') => void;
   question: string;
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
-  status: 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
+  status: WorkbenchStatus;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
@@ -724,30 +887,56 @@ function AnalysisPane({
   return (
     <div className="space-y-4">
       <Panel className="overflow-hidden rounded-[20px] lg:rounded-[24px]">
+        {understanding ? (
+          <UnderstandingCard understanding={understanding} sourceWindow={sourceWindow} />
+        ) : null}
+
         {!analysis ? (
           <>
-            <div className="border-b border-[color:var(--line)] px-5 py-4">
-              <div className="text-sm font-semibold text-[color:var(--ink)]">分析侧栏</div>
-            </div>
-            <div className="px-5 py-5">
-              <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">诊断摘要</div>
-              <div className="mt-3 space-y-3 border-t border-[color:var(--line)] pt-4">
-                <div className="h-5 w-28 bg-[color:var(--line-soft)]" />
-                <div className="h-4 w-full bg-[color:var(--line-soft)]" />
-                <div className="h-4 w-4/5 bg-[color:var(--line-soft)]" />
-              </div>
-              <div className="mt-5 border-t border-[color:var(--line)] pt-4">
-                <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">商业维度</div>
-                <div className="mt-4 h-48 bg-[radial-gradient(circle_at_center,rgba(34,94,230,0.18),transparent_58%),linear-gradient(180deg,#f8fafe_0%,#f1f5fb_100%)]" />
-              </div>
-              <div className="mt-5 border-t border-[color:var(--line)] pt-5 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-[color:var(--ink-soft)]">
-                  <ShieldAlert size={20} />
+            {understanding ? (
+              <div className="px-5 py-5">
+                <div className="rounded-[16px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-5">
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">
+                    下一步
+                  </div>
+                  <div className="mt-3 text-base font-semibold text-[color:var(--ink)]">
+                    理解确认已完成，等待开始三层分析
+                  </div>
+                  <div className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
+                    请核对上面的项目定位、目标对象、当前进展和六问结构。确认无误后，点击顶部按钮进入
+                    {MODE_COPY[mode].title}
+                    的并行三层分析。
+                  </div>
                 </div>
-                <div className="mt-4 text-base font-semibold text-[color:var(--ink)]">等待生成诊断</div>
-                <div className="mt-2 text-sm text-[color:var(--ink-soft)]">上传后可切换比赛或融资视角进行分析。</div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="border-b border-[color:var(--line)] px-5 py-4">
+                  <div className="text-sm font-semibold text-[color:var(--ink)]">分析侧栏</div>
+                </div>
+                <div className="px-5 py-5">
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">诊断摘要</div>
+                  <div className="mt-3 space-y-3 border-t border-[color:var(--line)] pt-4">
+                    <div className="h-5 w-28 bg-[color:var(--line-soft)]" />
+                    <div className="h-4 w-full bg-[color:var(--line-soft)]" />
+                    <div className="h-4 w-4/5 bg-[color:var(--line-soft)]" />
+                  </div>
+                  <div className="mt-5 border-t border-[color:var(--line)] pt-4">
+                    <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">商业维度</div>
+                    <div className="mt-4 h-48 bg-[radial-gradient(circle_at_center,rgba(34,94,230,0.18),transparent_58%),linear-gradient(180deg,#f8fafe_0%,#f1f5fb_100%)]" />
+                  </div>
+                  <div className="mt-5 border-t border-[color:var(--line)] pt-5 text-center">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-[color:var(--ink-soft)]">
+                      <ShieldAlert size={20} />
+                    </div>
+                    <div className="mt-4 text-base font-semibold text-[color:var(--ink)]">等待理解确认</div>
+                    <div className="mt-2 text-sm text-[color:var(--ink-soft)]">
+                      上传后先运行理解确认，再进入比赛或融资视角分析。
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -937,30 +1126,39 @@ export function Workbench() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [sourceText, setSourceText] = useState('');
+  const [understanding, setUnderstanding] = useState<UnderstandingResult | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [followUpHistory, setFollowUpHistory] = useState<FollowUpTurn[]>([]);
   const [sourceWindow, setSourceWindow] = useState<SourceWindow | null>(null);
   const [question, setQuestion] = useState('');
-  const [status, setStatus] = useState<'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading'>('idle');
+  const [status, setStatus] = useState<WorkbenchStatus>('idle');
   const [error, setError] = useState('');
   const [activeLayer, setActiveLayer] = useState<'layer1' | 'layer2' | 'layer3'>('layer1');
   const [previewKind, setPreviewKind] = useState<'pdf' | 'text' | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
   const readRequestIdRef = useRef(0);
+  const understandRequestIdRef = useRef(0);
   const analyzeRequestIdRef = useRef(0);
   const askRequestIdRef = useRef(0);
   const contextVersionRef = useRef(0);
   const hasDocument = Boolean(fileName);
+  const processedWindowLabel = analysis
+    ? '分析字数'
+    : understanding
+      ? '理解字数'
+      : '分析字数';
+  const sourceWindowActionLabel = analysis ? '分析' : understanding ? '理解确认' : '分析';
   const availability = useMemo(
     () =>
       getWorkbenchAvailability({
         status,
         hasSourceText: Boolean(sourceText.trim()),
+        hasUnderstanding: Boolean(understanding),
         hasAnalysis: Boolean(analysis),
         hasQuestion: Boolean(question.trim()),
       }),
-    [analysis, question, sourceText, status],
+    [analysis, question, sourceText, status, understanding],
   );
 
   useEffect(() => {
@@ -972,23 +1170,29 @@ export function Workbench() {
   function bumpContextVersion() {
     contextVersionRef.current += 1;
     readRequestIdRef.current += 1;
+    understandRequestIdRef.current += 1;
     analyzeRequestIdRef.current += 1;
     askRequestIdRef.current += 1;
     return contextVersionRef.current;
   }
 
-  function invalidateAnalysisState() {
+  function clearAnalysisState() {
     setSessionId(null);
     setAnalysis(null);
     setFollowUpHistory([]);
-    setSourceWindow(null);
     setQuestion('');
     setActiveLayer('layer1');
   }
 
+  function clearUnderstandingState() {
+    clearAnalysisState();
+    setUnderstanding(null);
+    setSourceWindow(null);
+  }
+
   function replaceSourceText(nextSourceText: string) {
     bumpContextVersion();
-    invalidateAnalysisState();
+    clearUnderstandingState();
     setStatus('idle');
     setError('');
     setSourceText(nextSourceText);
@@ -1010,7 +1214,7 @@ export function Workbench() {
 
     setStatus('reading');
     setError('');
-    invalidateAnalysisState();
+    clearUnderstandingState();
     setFileName(file.name);
     setSourceText('');
     setMobileView('document');
@@ -1054,8 +1258,58 @@ export function Workbench() {
     bumpContextVersion();
     setStatus('idle');
     setMode(nextMode);
-    invalidateAnalysisState();
+    clearAnalysisState();
     setError('');
+  }
+
+  async function handleUnderstand() {
+    if (!fileName) {
+      setError('请先上传 BP 文档');
+      return;
+    }
+
+    if (!sourceText.trim()) {
+      setError('请先上传并解析 BP 文档');
+      return;
+    }
+
+    setStatus('understanding');
+    setError('');
+    const requestId = ++understandRequestIdRef.current;
+    const requestContextVersion = contextVersionRef.current;
+
+    try {
+      const result = await understandDocument({
+        sourceText: sourceText.trim(),
+      });
+      if (
+        !shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: understandRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        return;
+      }
+      clearAnalysisState();
+      setUnderstanding(result.understanding);
+      setSourceWindow(result.sourceWindow);
+      setMobileView('analysis');
+      setStatus('idle');
+    } catch (err) {
+      if (
+        shouldApplyAsyncResult({
+          requestId,
+          latestRequestId: understandRequestIdRef.current,
+          requestContextVersion,
+          latestContextVersion: contextVersionRef.current,
+        })
+      ) {
+        setStatus('idle');
+        setError(err instanceof Error ? err.message : '理解确认失败');
+      }
+    }
   }
 
   async function handleAnalyze() {
@@ -1069,6 +1323,11 @@ export function Workbench() {
       return;
     }
 
+    if (!understanding) {
+      setError('请先完成理解确认');
+      return;
+    }
+
     setStatus('analyzing');
     setError('');
     const requestId = ++analyzeRequestIdRef.current;
@@ -1077,6 +1336,7 @@ export function Workbench() {
       fileName,
       mode,
       sourceText: sourceText.trim(),
+      understanding,
     };
 
     try {
@@ -1211,12 +1471,37 @@ export function Workbench() {
                 <>
                   <button
                     type="button"
+                    onClick={handleUnderstand}
+                    disabled={!availability.canUnderstand}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
+                      availability.canUnderstand
+                        ? 'border border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
+                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
+                      'disabled:cursor-not-allowed disabled:opacity-100',
+                    )}
+                  >
+                    {status === 'understanding' ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <CheckCircle2 size={15} />
+                    )}
+                    {status === 'understanding' ? getStatusLabel(status) : '理解确认'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleAnalyze}
                     disabled={!availability.canAnalyze}
                     className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    {status === 'idle' ? <Search size={15} /> : <LoaderCircle size={15} className="animate-spin" />}
-                    {status === 'idle' ? MODE_COPY[mode].startActionLabel : getStatusLabel(status)}
+                    {status === 'analyzing' ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <ArrowRight size={15} />
+                    )}
+                    {status === 'analyzing'
+                      ? getStatusLabel(status)
+                      : MODE_COPY[mode].analyzeActionLabel}
                   </button>
                   <button
                     type="button"
@@ -1251,7 +1536,7 @@ export function Workbench() {
         {!hasDocument ? (
           <EmptyState onFileChange={handleFileChange} mobileView={mobileView} mode={mode} />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]">
+          <div className={WORKBENCH_SPLIT_CLASS}>
             <section className={cn(mobileView !== 'document' ? 'hidden lg:block' : '')}>
               <DocumentPane
                 fileName={fileName}
@@ -1263,12 +1548,14 @@ export function Workbench() {
                 onToggleEditor={() => setShowEditor((value) => !value)}
                 onSourceChange={replaceSourceText}
                 sourceWindow={sourceWindow}
+                processedLabel={processedWindowLabel}
                 sourceEditable={availability.canEditSource}
               />
 
               {sourceWindow?.truncatedForAnalysis ? (
                 <div className="mt-4 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                  本轮分析只使用了前 {sourceWindow.analyzedChars} / {sourceWindow.sourceLength} 字。
+                  本轮{sourceWindowActionLabel}只使用了前 {sourceWindow.analyzedChars} /{' '}
+                  {sourceWindow.sourceLength} 字。
                 </div>
               ) : null}
             </section>
@@ -1276,7 +1563,9 @@ export function Workbench() {
             <aside className={cn(mobileView !== 'analysis' ? 'hidden lg:block' : '', 'lg:sticky lg:top-4 lg:self-start')}>
               <AnalysisPane
                 mode={mode}
+                understanding={understanding}
                 analysis={analysis}
+                sourceWindow={sourceWindow}
                 activeLayer={activeLayer}
                 onActiveLayerChange={setActiveLayer}
                 question={question}

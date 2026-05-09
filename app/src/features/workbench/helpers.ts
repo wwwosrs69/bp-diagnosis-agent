@@ -18,7 +18,7 @@ export const MODE_COPY: Record<
     concernQuestionTitle: string;
     rewriteTitle: string;
     layer3Title: string;
-    startActionLabel: string;
+    analyzeActionLabel: string;
     pendingSections: string[];
   }
 > = {
@@ -34,8 +34,8 @@ export const MODE_COPY: Record<
     concernQuestionTitle: '评委可能提问',
     rewriteTitle: '答辩与改稿动作',
     layer3Title: '比赛专项判断',
-    startActionLabel: '按比赛模式分析',
-    pendingSections: ['比赛就绪度', '商业维度概览', '批注与建议', '答辩与改稿动作', '红旗与缺失项', '一致性检查', '评委关注点与提问'],
+    analyzeActionLabel: '开始比赛分析',
+    pendingSections: ['理解确认', '比赛就绪度', '商业维度概览', '批注与建议', '答辩与改稿动作', '红旗与缺失项', '一致性检查', '评委关注点与提问'],
   },
   investment: {
     title: '融资模式',
@@ -49,8 +49,8 @@ export const MODE_COPY: Record<
     concernQuestionTitle: '投资人可能提问',
     rewriteTitle: '融资改稿动作',
     layer3Title: '融资专项判断',
-    startActionLabel: '按融资模式分析',
-    pendingSections: ['融资准备度', '商业维度概览', '批注与建议', '融资改稿动作', '红旗与缺失项', '一致性检查', '投资人关注点与提问'],
+    analyzeActionLabel: '开始融资分析',
+    pendingSections: ['理解确认', '融资准备度', '商业维度概览', '批注与建议', '融资改稿动作', '红旗与缺失项', '一致性检查', '投资人关注点与提问'],
   },
 };
 
@@ -73,7 +73,13 @@ export const LAYER_COPY = {
 // State helpers
 // ---------------------------------------------------------------------------
 
-type WorkbenchStatus = 'idle' | 'reading' | 'analyzing' | 'asking' | 'downloading';
+export type WorkbenchStatus =
+  | 'idle'
+  | 'reading'
+  | 'understanding'
+  | 'analyzing'
+  | 'asking'
+  | 'downloading';
 
 export function shouldApplyAsyncResult(input: {
   requestId: number;
@@ -104,6 +110,7 @@ export function getDefaultSidebarSections(analysis: Pick<AnalysisResult, 'layer1
 export function getWorkbenchAvailability(input: {
   status: WorkbenchStatus;
   hasSourceText: boolean;
+  hasUnderstanding: boolean;
   hasAnalysis: boolean;
   hasQuestion: boolean;
 }) {
@@ -113,7 +120,8 @@ export function getWorkbenchAvailability(input: {
     isBusy,
     canUploadFile: !isBusy,
     canSwitchMode: !isBusy,
-    canAnalyze: !isBusy && input.hasSourceText,
+    canUnderstand: !isBusy && input.hasSourceText,
+    canAnalyze: !isBusy && input.hasSourceText && input.hasUnderstanding,
     canDownload: !isBusy && input.hasAnalysis,
     canPrepareFollowUp: !isBusy && input.hasAnalysis,
     canAsk: !isBusy && input.hasAnalysis && input.hasQuestion,
@@ -123,6 +131,7 @@ export function getWorkbenchAvailability(input: {
 
 export function getStatusLabel(status: WorkbenchStatus) {
   if (status === 'reading') return '解析中';
+  if (status === 'understanding') return '理解确认中';
   if (status === 'analyzing') return '分析中';
   if (status === 'asking') return '追问中';
   if (status === 'downloading') return '导出中';
