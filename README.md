@@ -1,31 +1,18 @@
-# BP Analyzer MVP
+# BP Diagnosis Agent
 
-Agent-first MVP for diagnosing business plans (`BP`) under different evaluation scenes.
+Scene-aware MVP for diagnosing business plans (`BP`) under competition and investment lenses.
 
-## What this project is
+## What is in the repo
 
-This is not a generic “AI summary page”. It is a BP diagnosis agent with a workbench UI.
+The product is a workbench, not a one-shot summary page.
 
-The core workflow is:
+Current runtime shape:
 
-1. upload or paste a BP
-2. choose a target scene
-3. run a three-layer diagnosis
-4. inspect top issues and rewrite actions
-5. ask follow-up questions
-6. export a structured report
-
-## Why it exists
-
-The product direction comes from the `0503` meeting:
-
-- first ship a demo-capable MVP
-- center the product on BP analysis rather than PPT generation
-- move from a flat 7-dimension view toward a three-layer framework
-- support dual scenes:
-  - competition mode
-  - investment mode
-- add follow-up questioning and report download
+1. the browser parses `pdf`, `docx`, `txt`, or `md` into text
+2. the operator chooses `competition` or `investment`
+3. the server runs a three-layer diagnosis against DeepSeek
+4. the UI shows top issues, rewrite actions, consistency checks, and follow-up entry points
+5. follow-up and report export stay bound to the same in-memory session
 
 ## Current MVP scope
 
@@ -35,33 +22,46 @@ The product direction comes from the `0503` meeting:
   problem, market, solution, traction, business model, team
 - `layer3` scene-specific evaluation:
   competition or investment
-- follow-up Q&A
+- follow-up Q&A against the current session
 - markdown report export
-- server-side session binding for analyze / follow-up / export
+- server-side session binding for analyze, follow-up, and export
 
 ## Repo layout
 
 - `app/`
-  frontend and backend code
+  React frontend plus Express backend
+- `app/server/index.ts`
+  live API entrypoint exposing `/api/analyze`, `/api/ask`, and `/api/report`
 - `app/shared/analysis.ts`
-  shared reasoning contract
+  shared contract for frontend and backend
 - `docs/design-docs/`
-  durable architecture decisions
+  local UI and architecture exploration notes
 - `docs/exec-plans/`
-  active and completed work plans
+  local execution plans
+- `docs/product-specs/`
+  local product-facing scope and flow docs
 - `docs/references/`
-  meeting notes and distilled product references
+  local meeting notes and distilled product references
 - `reference/`
   broader research material and imported reference projects
 - `samples/`
   local-only sample BP inputs for manual validation
 
-## Commands
+## Local development
+
+Server:
 
 ```bash
 cd app
 npm install
 npm run dev
+```
+
+Client:
+
+```bash
+cd app
+npm run dev:client
 ```
 
 Typecheck:
@@ -71,27 +71,54 @@ cd app
 npm run lint
 ```
 
-Build:
+Frontend build:
 
 ```bash
 cd app
 npm run build
 ```
 
+Test command status:
+
+`npm run test` currently only discovers local files under `app/wip/tests/**/*.test.ts`. There is no tracked regression suite in the repo at the moment.
+
 ## Environment
 
-Use `app/.env`:
+Local development can use `app/.env.local`:
 
 ```env
 DEEPSEEK_API_KEY=...
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL_PROD=deepseek-v4-flash
 PORT=3001
 ```
 
-## Current status
+Runtime precedence:
 
-- three-layer contract is implemented
-- workbench UI is in place
-- real DeepSeek smoke checks have already been run against a local sample BP under `samples/local/`
-- the backend has been modularized into agent capabilities
+1. shell environment variables
+2. `app/.env.local`
+3. `app/.env`
+
+For public deployment, prefer shell or process-manager environment injection rather than keeping a real key on disk inside the repo workspace.
+
+Example:
+
+```bash
+cd app
+DEEPSEEK_API_KEY=... \
+PORT=18081 \
+node --import tsx server/index.ts
+```
+
+Or use the bundled launcher:
+
+```bash
+cd app
+DEEPSEEK_API_KEY=... PORT=18081 bash scripts/start-prod.sh
+```
+
+## Current implementation notes
+
+- the backend has already been reduced to a smaller agent stack:
+  `config`, `deepseek`, `prompts`, `scoring`, `service`, `session-store`
+- the frontend has been collapsed into a single workbench surface under `app/src/features/workbench/Workbench.tsx`
+- session state is in memory only
+- source text is truncated before model calls and surfaced back as `sourceWindow`
