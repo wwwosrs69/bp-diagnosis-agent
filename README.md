@@ -37,6 +37,8 @@ The product is a workbench, not a one-shot summary page. The current runtime loo
   repo operating rules, source-of-truth docs, and current project shape
 - [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)
   local startup, restart, smoke validation, and model switching runbook
+- [docs/BEGINNER_PROMPTS.md](docs/BEGINNER_PROMPTS.md)
+  copy-paste prompts for beginner feature work, commit, and PR drafting
 - [app/.env.example](app/.env.example)
   required backend environment variables
 

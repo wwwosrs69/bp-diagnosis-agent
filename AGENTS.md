@@ -7,6 +7,7 @@ This repository is operated as an AI-first workspace for the `BP Analyzer MVP`.
 - Read [ARCHITECTURE.md](ARCHITECTURE.md) for system boundaries and current product shape.
 - Read [PLANS.md](PLANS.md) before starting any work that spans multiple files or sessions.
 - Read [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md) when the task involves local startup, service restart, smoke validation, or model switching.
+- Read [docs/BEGINNER_PROMPTS.md](docs/BEGINNER_PROMPTS.md) when the task is to drive an agent through feature work, commit, and PR drafting.
 - Check `docs/exec-plans/active/` for the current workstream before opening new implementation threads.
 
 ## Run the project
@@ -73,6 +74,7 @@ Open `http://127.0.0.1:18081`.
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [PLANS.md](PLANS.md)
 - [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)
+- [docs/BEGINNER_PROMPTS.md](docs/BEGINNER_PROMPTS.md)
 - [docs/QUALITY_SCORE.md](docs/QUALITY_SCORE.md)
 - [docs/RELIABILITY.md](docs/RELIABILITY.md)
 - [docs/SECURITY.md](docs/SECURITY.md)
