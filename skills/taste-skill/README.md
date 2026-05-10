@@ -39,8 +39,8 @@ Taste Skill has no official token, coin, or crypto project. Any token using my n
 
 We would love your feedback. Suggestions and bug reports:
 
-- Open a Pull Request or Issue on GitHub  
-- DM [@lexnlin](https://x.com/lexnlin) or [@blueemi99](https://x.com/blueemi99)  
+- Open a Pull Request or Issue on GitHub
+- DM [@lexnlin](https://x.com/lexnlin) or [@blueemi99](https://x.com/blueemi99)
 - Email us at [hello@tasteskill.dev](mailto:hello@tasteskill.dev)
 
 ## Installing
@@ -89,12 +89,12 @@ These produce design images only (no code). Use with ChatGPT Images, Codex image
 
 ### Which one should I use?
 
-- Start with **taste-skill** for the safest general default.  
-- Use **gpt-taste** when you want the stricter GPT/Codex-oriented rules and motion/layout enforcement.  
-- Use **image-to-code-skill** for image → analyze → code website workflows.  
-- Use **redesign-skill** to improve an existing codebase instead of greenfield styling.  
-- Add **soft-skill**, **minimalist-skill**, or **brutalist-skill** when the visual direction is already chosen.  
-- Add **output-skill** if the agent keeps truncating output.  
+- Start with **taste-skill** for the safest general default.
+- Use **gpt-taste** when you want the stricter GPT/Codex-oriented rules and motion/layout enforcement.
+- Use **image-to-code-skill** for image → analyze → code website workflows.
+- Use **redesign-skill** to improve an existing codebase instead of greenfield styling.
+- Add **soft-skill**, **minimalist-skill**, or **brutalist-skill** when the visual direction is already chosen.
+- Add **output-skill** if the agent keeps truncating output.
 - Use **imagegen-frontend-web**, **imagegen-frontend-mobile**, or **brandkit** when the deliverable is **images** (comps, flows, identity boards), then pass results to your coding agent.
 
 ### Image-first tip
@@ -155,16 +155,16 @@ Background writing that shaped these skills lives in [`research/`](research/).
 
 ## Common Questions
 
-**How is this different from other AI design skills?**  
+**How is this different from other AI design skills?**
 Multiple specialized variants, adjustable dials in key skills, anti-repetition rules informed by dedicated research. All are framework agnostic across major coding agents.
 
-**Does it work with React, Vue, Svelte?**  
+**Does it work with React, Vue, Svelte?**
 Yes. Rules target design intent, not a single framework API.
 
-**What is SKILL.md?**  
+**What is SKILL.md?**
 A portable instruction file agents can load automatically; install via `npx skills add` or by copying into a repo or conversation.
 
-**Do image-generation skills install with `npx skills add`?**  
+**Do image-generation skills install with `npx skills add`?**
 Yes. They live under `skills/` alongside the code skills so the same CLI discovers them.
 
 ## License
