@@ -1,8 +1,6 @@
 import { serverConfig } from '../config';
 
 const DEEPSEEK_TIMEOUT_MS = 60000;
-const DEEPSEEK_API_BASE_URL = 'https://api.deepseek.com';
-const DEEPSEEK_MODEL = 'deepseek-v4-flash';
 
 type JsonObject = Record<string, unknown>;
 
@@ -43,14 +41,14 @@ export async function deepseekChat(messages: Array<{ role: 'system' | 'user' | '
 
   let response: Response;
   try {
-    response = await fetch(`${DEEPSEEK_API_BASE_URL}/chat/completions`, {
+    response = await fetch(`${serverConfig.deepseekBaseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${serverConfig.deepseekApiKey}`,
       },
       body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
+        model: serverConfig.deepseekModel,
         temperature: 0,
         response_format: { type: 'json_object' },
         messages,

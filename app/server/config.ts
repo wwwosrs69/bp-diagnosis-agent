@@ -36,4 +36,6 @@ function required(name: string) {
 export const serverConfig = {
   port: Number(process.env.PORT || 3001),
   deepseekApiKey: required('DEEPSEEK_API_KEY'),
+  deepseekBaseUrl: required('DEEPSEEK_BASE_URL'),
+  deepseekModel: required('DEEPSEEK_MODEL_PROD'),
 } as const;
