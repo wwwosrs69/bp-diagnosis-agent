@@ -476,9 +476,13 @@ export function mergeAnalysis(input: {
 export function normalizeFollowUpResult(raw: unknown) {
   const record = expectRecord(raw, 'followUp');
   const taskType = expectEnum(record.taskType, 'followUp.taskType', ['explain', 'rewrite', 're_evaluate']);
-  const rewriteDraft = record.rewriteDraft === undefined
-    ? undefined
-    : expectNonEmptyString(record.rewriteDraft, 'followUp.rewriteDraft');
+  let rewriteDraft: string | undefined;
+  if (record.rewriteDraft !== undefined) {
+    if (typeof record.rewriteDraft !== 'string') {
+      throw new Error('followUp.rewriteDraft 缺失或格式错误');
+    }
+    rewriteDraft = readOptionalNonEmptyString(record.rewriteDraft);
+  }
 
   if (taskType === 'rewrite') {
     expectNonEmptyString(rewriteDraft, 'followUp.rewriteDraft');

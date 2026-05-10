@@ -662,9 +662,14 @@ function buildAskPayload(payload: { sessionId: string; question: string }) {
 
 function parseAskResponse(data: JsonObject): AskResult {
   const taskType = expectEnum(data.taskType, 'taskType', ['explain', 'rewrite', 're_evaluate']);
-  const rewriteDraft = data.rewriteDraft === undefined
-    ? undefined
-    : expectNonEmptyString(data.rewriteDraft, 'rewriteDraft');
+  let rewriteDraft: string | undefined;
+  if (data.rewriteDraft !== undefined) {
+    if (typeof data.rewriteDraft !== 'string') {
+      throw new Error('rewriteDraft格式无效');
+    }
+    const trimmed = data.rewriteDraft.trim();
+    rewriteDraft = trimmed ? trimmed : undefined;
+  }
 
   if (taskType === 'rewrite' && !rewriteDraft) {
     throw new Error('rewriteDraft不能为空');

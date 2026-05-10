@@ -7,6 +7,7 @@ import {
   buildFollowUpPrompt,
   buildSynthesizePrompt,
   buildUnderstandPrompt,
+  classifyFollowUpTask,
 } from './prompts';
 import {
   buildFollowUpHistoryContext,
@@ -212,10 +213,12 @@ export async function runFollowUp(input: {
   }
 
   const historyContext = buildFollowUpHistoryContext(session.followUpHistory);
+  const taskType = classifyFollowUpTask(input.question);
   const content = await deepseekChat([
     {
       role: 'user',
       content: buildFollowUpPrompt({
+        taskType,
         question: input.question,
         sourceText: session.sourceText,
         analysis: session.analysis,

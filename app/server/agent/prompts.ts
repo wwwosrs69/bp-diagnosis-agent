@@ -2,6 +2,7 @@ import {
   MODE_LABEL,
   type AnalysisMode,
   type AnalysisResult,
+  type AskResult,
   type SourceWindow,
   type UnderstandingResult,
 } from '../../shared/analysis';
@@ -545,25 +546,56 @@ ${sourceText.slice(0, sourceWindow.followUpChars)}`;
 // ---------------------------------------------------------------------------
 
 export function buildFollowUpPrompt(input: {
+  taskType: AskResult['taskType'];
   question: string;
   sourceText: string;
   analysis: AnalysisResult;
   sourceWindow: SourceWindow;
   historyContext: string;
 }) {
-  const { question, sourceText, analysis, sourceWindow, historyContext } = input;
+  const { taskType, question, sourceText, analysis, sourceWindow, historyContext } = input;
+
+  const taskInstruction = taskType === 'rewrite'
+    ? `本轮任务类型已确定为 rewrite。你要直接给出一版可用文案（80-260字），再补一句为什么这样改。
+- 输出的 taskType 必须是 rewrite。
+- rewriteDraft 必须是完整非空文案，不能只给提纲、句子片段或留空。
+- 不要重新判断任务类型，也不要退回 explain 或 re_evaluate。`
+    : taskType === 're_evaluate'
+      ? `本轮任务类型已确定为 re_evaluate。用户是在问：补信息后哪些判断会变、哪些不会变、最值得先补什么。
+- 输出的 taskType 必须是 re_evaluate。
+- 不要输出 rewriteDraft。
+- 不要重新判断任务类型，也不要退回 explain 或 rewrite。`
+      : `本轮任务类型已确定为 explain。用户是在问：为什么这么判断、这是什么意思、哪里有问题。
+- 输出的 taskType 必须是 explain。
+- 不要输出 rewriteDraft。
+- 不要重新判断任务类型，也不要退回 rewrite 或 re_evaluate。`;
+
+  const responseSchema = taskType === 'rewrite'
+    ? `{
+  "taskType": "rewrite",
+  "answer": "字符串，120-260字",
+  "rewriteDraft": "字符串，必须提供一版可直接使用的文案",
+  "changedJudgments": ["字符串", "..."],
+  "neededInfo": ["字符串", "..."],
+  "citedLayers": ["layer1|layer2|layer3"],
+  "citedDimensions": ["字符串", "..."],
+  "suggestedNextActions": ["字符串", "..."]
+}`
+    : `{
+  "taskType": "${taskType}",
+  "answer": "字符串，120-260字",
+  "changedJudgments": ["字符串", "..."],
+  "neededInfo": ["字符串", "..."],
+  "citedLayers": ["layer1|layer2|layer3"],
+  "citedDimensions": ["字符串", "..."],
+  "suggestedNextActions": ["字符串", "..."]
+}`;
 
   return `你需要基于现有 BP 分析结果回答追问。
 
-${PREAMBLE}先判断用户追问更接近哪种任务，再按对应任务回答：
-- explain：用户没听懂某个判断时，先把"你为什么这么判"讲直白，再引用原文和评分解释。taskType=explain，rewriteDraft 留空。
-- rewrite：用户想优化某部分时，直接给出一版可用文案（80-260字），再补一句为什么这样改。taskType=rewrite，rewriteDraft 必须提供。
-- re_evaluate：用户准备补信息时，明确说明"哪些结论会变、哪些不会变、最值得先补什么"。taskType=re_evaluate。
+${PREAMBLE}${taskInstruction}
 
 要求：
-- 只有当用户明确要你“改写、重写、润色、给一版文案、直接怎么写”时，才允许返回 taskType=rewrite。
-- 只要用户核心问题是在问“为什么这么判断”“这是什么意思”“哪里有问题”“还缺什么信息”“补了信息后会怎么变”，一律不要返回 rewrite，改用 explain 或 re_evaluate。
-- 如果你返回 taskType=rewrite，rewriteDraft 必须是完整非空文案，不能只给提纲、句子片段或留空。
 - 回答必须紧扣用户问题，不要泛泛复述全部分析。
 - 如果原文证据不足，要明确指出"原文尚不足以支持这个结论"。
 - suggestedNextActions 给 2-4 条，最好直接对应改稿动作或补证据动作。
@@ -584,17 +616,51 @@ ${question}
 ${buildInputWindowBlock(sourceWindow, sourceWindow.followUpChars)}
 
 返回 JSON：
-{
-  "taskType": "explain|rewrite|re_evaluate",
-  "answer": "字符串，120-260字",
-  "rewriteDraft": "字符串，可选；当任务是改写时必须提供一版可直接使用的文案",
-  "changedJudgments": ["字符串", "..."],
-  "neededInfo": ["字符串", "..."],
-  "citedLayers": ["layer1|layer2|layer3"],
-  "citedDimensions": ["字符串", "..."],
-  "suggestedNextActions": ["字符串", "..."]
-}
+${responseSchema}
 
 BP 正文：
 ${sourceText.slice(0, sourceWindow.followUpChars)}`;
+}
+
+const REWRITE_PATTERNS = [
+  /改写/,
+  /重写/,
+  /润色/,
+  /给我一版.*文案/,
+  /给一版.*文案/,
+  /直接写/,
+  /帮我写/,
+  /写一版/,
+  /核心文案/,
+  /话术/,
+  /怎么写/,
+] as const;
+
+const RE_EVALUATE_PATTERNS = [
+  /如果我补/,
+  /如果补/,
+  /补上/,
+  /补充/,
+  /补齐/,
+  /还缺什么信息/,
+  /还需要补什么/,
+  /哪些判断会变/,
+  /会怎么变/,
+  /重新评估/,
+  /重新判断/,
+  /再评估/,
+] as const;
+
+export function classifyFollowUpTask(question: string): AskResult['taskType'] {
+  const normalized = question.replace(/\s+/g, '');
+
+  if (REWRITE_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return 'rewrite';
+  }
+
+  if (RE_EVALUATE_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return 're_evaluate';
+  }
+
+  return 'explain';
 }
