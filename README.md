@@ -31,41 +31,56 @@ The product is a workbench, not a one-shot summary page. The current runtime loo
 - `samples/`
   local-only sample BP inputs for manual validation
 
-## Quick start
+## Maintainer entry points
 
-Install dependencies:
+- [AGENTS.md](AGENTS.md)
+  repo operating rules, source-of-truth docs, and current project shape
+- [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)
+  local startup, restart, smoke validation, and model switching runbook
+- [app/.env.example](app/.env.example)
+  required backend environment variables
 
-```bash
-cd app
-npm install
-```
+## Run locally
 
-Create local env:
+Local development uses two processes. Run them in this order.
+
+1. Prepare env and install dependencies:
 
 ```bash
 cd app
 cp .env.example .env.local
+npm install
 ```
 
-Development mode uses two processes:
+2. Start the backend:
 
 ```bash
 cd app
 npm run dev
 ```
 
-This starts the backend on `http://127.0.0.1:3001`.
+Backend default:
+`http://127.0.0.1:3001`
 
-In a second terminal:
+3. In a second terminal, start the frontend:
 
 ```bash
 cd app
 npm run dev:client
 ```
 
-This starts the frontend on `http://127.0.0.1:3000`.
+Frontend default:
+`http://127.0.0.1:3000`
 
-If you want one production-like process that serves both the built frontend and the API:
+4. Open:
+
+```text
+http://127.0.0.1:3000
+```
+
+## Run one production-like process
+
+If you want one process that serves both the built frontend and the API:
 
 ```bash
 cd app
@@ -128,7 +143,7 @@ npm run build
 
 ## Detailed runbook
 
-See [docs/LOCAL_RUN.md](/Users/leixiang/Desktop/BID/docs/LOCAL_RUN.md) for:
+See [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md) for:
 
 - required env variables
 - development and production-like startup steps

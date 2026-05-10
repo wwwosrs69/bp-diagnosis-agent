@@ -2,6 +2,35 @@
 
 This guide covers local setup, service startup, model switching, validation commands, and the current operator workflow.
 
+## Fastest way to run the project
+
+If you just want the project up with the normal local developer workflow:
+
+1. First terminal:
+
+```bash
+cd app
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+2. Second terminal:
+
+```bash
+cd app
+npm run dev:client
+```
+
+3. Open:
+
+```text
+http://127.0.0.1:3000
+```
+
+Backend default:
+`http://127.0.0.1:3001`
+
 ## Prerequisites
 
 - Node.js 20 or newer
@@ -109,7 +138,7 @@ http://127.0.0.1:18081
 Notes:
 
 - `scripts/start-prod.sh` sets `NODE_ENV=production`.
-- In production mode, [index.ts](/Users/leixiang/Desktop/BID/app/server/index.ts:139) serves `app/dist/` and the API from the same port.
+- In production mode, [app/server/index.ts](../app/server/index.ts) serves `app/dist/` and the API from the same port.
 - If you change `DEEPSEEK_MODEL_PROD`, restart this process. The backend reads the model once at startup.
 
 ## How to switch from flash to pro
