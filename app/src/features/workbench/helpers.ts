@@ -12,10 +12,8 @@ export const MODE_COPY: Record<
   AnalysisMode,
   {
     title: string;
-    subtitle: string;
     focus: string;
     summaryLabel: string;
-    lensDescription: string;
     badgeTone: string;
     concernGoodTitle: string;
     concernRiskTitle: string;
@@ -28,11 +26,9 @@ export const MODE_COPY: Record<
 > = {
   competition: {
     title: '比赛模式',
-    subtitle: '强调论证规范性、完整性、社会价值与评委追问准备。',
     focus: '评委视角 + 答辩教练',
     summaryLabel: '比赛就绪度',
-    lensDescription: '评委更在意论证是否规范、项目意义是否讲透、答辩时会不会被追问击穿。',
-    badgeTone: 'bg-emerald-50 text-emerald-700',
+    badgeTone: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
     concernGoodTitle: '评委关注点',
     concernRiskTitle: '评委质疑点',
     concernQuestionTitle: '评委可能提问',
@@ -43,11 +39,9 @@ export const MODE_COPY: Record<
   },
   investment: {
     title: '融资模式',
-    subtitle: '强调商业模式、增长性、资本效率与投资人核心顾虑。',
     focus: '投资人视角 + 投资经理',
     summaryLabel: '融资准备度',
-    lensDescription: '投资人更在意市场空间、增长逻辑、单位经济和资本效率是否站得住。',
-    badgeTone: 'bg-sky-50 text-sky-700',
+    badgeTone: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
     concernGoodTitle: '投资人关注点',
     concernRiskTitle: '投资人质疑点',
     concernQuestionTitle: '投资人可能提问',

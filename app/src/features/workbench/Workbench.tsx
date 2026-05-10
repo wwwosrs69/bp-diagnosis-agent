@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertCircle,
@@ -51,9 +51,9 @@ import {
 const LAYER_ORDER = ['layer1', 'layer2', 'layer3'] as const;
 
 const severityTone: Record<Issue['severity'], string> = {
-  critical: 'bg-red-50 text-red-700',
-  warning: 'bg-amber-50 text-amber-700',
-  suggestion: 'bg-sky-50 text-sky-700',
+  critical: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+  warning: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  suggestion: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
 };
 
 const STATUS_LABEL: Record<DimensionStatus, string> = {
@@ -64,10 +64,10 @@ const STATUS_LABEL: Record<DimensionStatus, string> = {
 };
 
 const STATUS_TONE: Record<DimensionStatus, string> = {
-  solid: 'bg-emerald-50 text-emerald-700',
-  partial: 'bg-sky-50 text-sky-700',
-  weak: 'bg-amber-50 text-amber-700',
-  missing: 'bg-red-50 text-red-700',
+  solid: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  partial: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
+  weak: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  missing: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
 };
 
 const STATUS_ORDER: Record<DimensionStatus, number> = {
@@ -81,12 +81,12 @@ const WORKBENCH_SPLIT_CLASS =
   'grid gap-4 lg:grid-cols-[minmax(0,1fr)_540px] 2xl:grid-cols-[minmax(0,1fr)_600px]';
 
 const DOCUMENT_FRAME_CLASS =
-  'mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.06)]';
+  'mx-auto max-w-[840px] border border-[color:var(--line)] bg-white shadow-[0_16px_40px_rgba(18,24,38,0.05)]';
 
 const DOCUMENT_BODY_CLASS =
-  'min-h-[560px] px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[680px]';
+  'min-h-[500px] px-5 py-6 sm:px-8 sm:py-8 lg:min-h-[620px]';
 
-const PDF_PREVIEW_HEIGHT_CLASS = 'h-[560px] w-full lg:h-[680px]';
+const PDF_PREVIEW_HEIGHT_CLASS = 'h-[500px] w-full lg:h-[620px]';
 
 const UNDERSTANDING_STATUS_LABEL = {
   clear: '清楚',
@@ -95,9 +95,9 @@ const UNDERSTANDING_STATUS_LABEL = {
 } as const;
 
 const UNDERSTANDING_STATUS_TONE = {
-  clear: 'bg-emerald-50 text-emerald-700',
-  partial: 'bg-sky-50 text-sky-700',
-  missing: 'bg-red-50 text-red-700',
+  clear: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  partial: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
+  missing: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
 } as const;
 
 const UNDERSTANDING_CONFIRMATION_LABEL: Record<
@@ -114,15 +114,163 @@ const UNDERSTANDING_CONFIRMATION_TONE: Record<
   string
 > = {
   missing: 'bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
-  pending: 'bg-amber-50 text-amber-700',
-  confirmed: 'bg-emerald-50 text-emerald-700',
+  pending: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  confirmed: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
 };
+
+type AnalysisRailTab = 'understanding' | 'overview' | 'details' | 'copilot';
+type WorkbenchStageKey = 'upload' | 'understand' | 'confirm' | 'analyze' | 'copilot';
+
+const WORKBENCH_STAGE_COPY: Array<{
+  key: WorkbenchStageKey;
+  label: string;
+}> = [
+  { key: 'upload', label: '上传文档' },
+  { key: 'understand', label: '理解提取' },
+  { key: 'confirm', label: '人工确认' },
+  { key: 'analyze', label: '正式分析' },
+  { key: 'copilot', label: '追问改稿' },
+];
+
+function getCurrentStage(input: {
+  hasDocument: boolean;
+  hasUnderstandingDraft: boolean;
+  hasConfirmedUnderstanding: boolean;
+  hasAnalysis: boolean;
+}): WorkbenchStageKey {
+  if (!input.hasDocument) return 'upload';
+  if (!input.hasUnderstandingDraft) return 'understand';
+  if (!input.hasConfirmedUnderstanding) return 'confirm';
+  if (!input.hasAnalysis) return 'analyze';
+  return 'copilot';
+}
 
 function StatusBadge({ status }: { status: DimensionStatus }) {
   return (
     <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_TONE[status])}>
       {STATUS_LABEL[status]}
     </span>
+  );
+}
+
+const actionButtonBaseClass =
+  'inline-flex items-center justify-center gap-2 rounded-[16px] px-4 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg)] active:translate-y-px';
+
+function getActionButtonClass(tone: 'primary' | 'secondary' | 'quiet', disabled?: boolean) {
+  return cn(
+    actionButtonBaseClass,
+    tone === 'primary'
+      ? 'bg-[color:var(--brand)] text-white shadow-[0_12px_24px_rgba(51,92,153,0.16)] hover:bg-[color:var(--brand-strong)]'
+      : tone === 'secondary'
+        ? 'border border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
+        : 'border border-transparent bg-transparent text-[color:var(--ink-soft)] hover:bg-white hover:text-[color:var(--ink)]',
+    disabled &&
+      (tone === 'primary'
+        ? 'cursor-not-allowed opacity-45'
+        : 'cursor-not-allowed border-[color:var(--line)] bg-white text-[color:var(--ink-muted)] opacity-100 hover:border-[color:var(--line)] hover:text-[color:var(--ink-muted)] hover:bg-white'),
+  );
+}
+
+function ActionButton({
+  tone,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone: 'primary' | 'secondary' | 'quiet';
+}) {
+  return <button {...props} className={cn(getActionButtonClass(tone, props.disabled), className)} />;
+}
+
+function StageRail({
+  currentStage,
+}: {
+  currentStage: WorkbenchStageKey;
+}) {
+  const currentIndex = WORKBENCH_STAGE_COPY.findIndex((item) => item.key === currentStage);
+
+  return (
+    <nav className="rounded-[20px] border border-[color:var(--line)] bg-white/92 px-4 py-4 backdrop-blur" aria-label="工作流阶段">
+      <ol className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        {WORKBENCH_STAGE_COPY.map((stage, index) => {
+          const state =
+            index < currentIndex ? 'complete' : index === currentIndex ? 'current' : 'upcoming';
+
+          return (
+            <li key={stage.key} className="flex min-w-0 items-center gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold',
+                      state === 'current'
+                        ? 'bg-[color:var(--brand)] text-white shadow-[0_8px_18px_rgba(51,92,153,0.16)]'
+                        : state === 'complete'
+                          ? 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]'
+                          : 'bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+                    )}
+                    aria-hidden="true"
+                  >
+                    {state === 'complete' ? <CheckCircle2 size={14} /> : index + 1}
+                  </span>
+                  <span
+                    className={cn(
+                      'truncate text-sm font-medium',
+                      state === 'current'
+                        ? 'text-[color:var(--ink)]'
+                        : state === 'complete'
+                          ? 'text-[color:var(--success-ink)]'
+                          : 'text-[color:var(--ink-soft)]',
+                    )}
+                    aria-current={state === 'current' ? 'step' : undefined}
+                  >
+                    {stage.label}
+                  </span>
+                </div>
+              </div>
+              {index < WORKBENCH_STAGE_COPY.length - 1 ? (
+                <div className="hidden h-px w-8 bg-[color:var(--line-soft)] sm:block" />
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function OutputChecklist({
+  items,
+  emphasisIndex,
+}: {
+  items: string[];
+  emphasisIndex: number;
+}) {
+  return (
+    <div className="space-y-2">
+      {items.map((item, index) => (
+        <div
+          key={`${item}-${index}`}
+          className={cn(
+            'flex items-center gap-3 rounded-[16px] px-3 py-3',
+            index === emphasisIndex
+              ? 'bg-[color:var(--brand-ghost)] text-[color:var(--ink)] shadow-[inset_0_0_0_1px_var(--line-soft)]'
+              : 'bg-[color:var(--surface-subtle)] text-[color:var(--ink-soft)]',
+          )}
+        >
+          <span
+            className={cn(
+              'flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold',
+              index === emphasisIndex
+                ? 'bg-white text-[color:var(--brand)] shadow-[inset_0_0_0_1px_var(--line-soft)]'
+                : 'bg-white text-[color:var(--ink-muted)]',
+            )}
+          >
+            {index + 1}
+          </span>
+          <span className="text-sm font-medium">{item}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -162,7 +310,11 @@ function ModeTabs({
   disabled?: boolean;
 }) {
   return (
-    <div className="inline-flex w-full rounded-[18px] border border-[color:var(--line)] bg-white p-1 lg:w-auto lg:rounded-2xl">
+    <div
+      className="inline-flex w-full rounded-[18px] border border-[color:var(--line)] bg-white p-1 lg:w-auto lg:rounded-2xl"
+      role="group"
+      aria-label="分析模式"
+    >
       {(['competition', 'investment'] as AnalysisMode[]).map((item) => {
         const active = item === mode;
         return (
@@ -171,9 +323,12 @@ function ModeTabs({
             type="button"
             onClick={() => onChange(item)}
             disabled={disabled}
+            aria-pressed={active}
             className={cn(
               'flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 lg:flex-none',
-              active ? 'bg-[color:var(--brand-soft)] text-[color:var(--brand-strong)]' : 'text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]',
+              active
+                ? 'bg-[color:var(--brand-ghost)] text-[color:var(--brand-strong)] shadow-[inset_0_0_0_1px_var(--line-soft)]'
+                : 'text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]',
             )}
           >
             {MODE_COPY[item].title}
@@ -193,7 +348,7 @@ function MobileViewTabs({
 }) {
   return (
     <div className="sticky top-0 z-20 border-b border-[color:var(--line)] bg-[color:var(--bg)] lg:hidden">
-      <div className="mx-auto flex max-w-[1580px] items-end gap-5 px-4 md:px-6">
+      <div className="mx-auto flex max-w-[1580px] items-end gap-5 px-4 md:px-6" role="tablist" aria-label="移动视图">
         {[
           { key: 'document' as const, label: '文档' },
           { key: 'analysis' as const, label: '分析' },
@@ -204,9 +359,13 @@ function MobileViewTabs({
               key={item.key}
               type="button"
               onClick={() => onChange(item.key)}
+              role="tab"
+              aria-selected={active}
               className={cn(
                 'relative -mb-px border-b-2 px-1 py-3 text-sm font-medium transition',
-                active ? 'border-[color:var(--brand)] text-[color:var(--ink)]' : 'border-transparent text-[color:var(--ink-soft)]',
+                active
+                  ? 'border-[color:var(--brand)] text-[color:var(--ink)]'
+                  : 'border-transparent text-[color:var(--ink-soft)]',
               )}
             >
               {item.label}
@@ -238,7 +397,7 @@ function LayerTabs({
             onClick={() => onChange(layerKey)}
             className={cn(
               'border-r border-[color:var(--line)] px-4 py-4 text-left last:border-r-0',
-              active ? 'bg-[color:var(--brand-soft)]' : 'bg-white',
+              active ? 'bg-[color:var(--brand-ghost)]' : 'bg-white',
             )}
           >
             <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">{LAYER_COPY[layerKey].title}</div>
@@ -304,11 +463,15 @@ function UnderstandingTextArea({
   value,
   onChange,
   disabled,
+  name,
+  ariaLabel,
   rows = 3,
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
+  name: string;
+  ariaLabel: string;
   rows?: number;
 }) {
   return (
@@ -316,6 +479,9 @@ function UnderstandingTextArea({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       readOnly={disabled}
+      name={name}
+      aria-label={ariaLabel}
+      autoComplete="off"
       rows={rows}
       className={cn(
         'mt-2 w-full resize-none border border-[color:var(--line)] px-3 py-3 text-sm leading-6 text-[color:var(--ink)] outline-none transition',
@@ -332,20 +498,42 @@ function UnderstandingBlock({
   summary,
   onSummaryChange,
   disabled,
+  fieldName,
+  rows = 3,
 }: {
   title: string;
   summary: string;
   onSummaryChange: (value: string) => void;
   disabled: boolean;
+  fieldName: string;
+  rows?: number;
 }) {
   return (
-    <div className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
-      <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
+    <div className="border border-[color:var(--line)] bg-white px-4 py-4">
+      <label className="text-sm font-semibold text-[color:var(--ink)]">{title}</label>
       <UnderstandingTextArea
         value={summary}
         onChange={onSummaryChange}
         disabled={disabled}
+        name={fieldName}
+        ariaLabel={title}
+        rows={rows}
       />
+    </div>
+  );
+}
+
+function UnderstandingReadBlock({
+  title,
+  summary,
+}: {
+  title: string;
+  summary: string;
+}) {
+  return (
+    <div className="rounded-[18px] bg-white px-4 py-4 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+      <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
+      <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{summary}</p>
     </div>
   );
 }
@@ -360,8 +548,11 @@ function UnderstandingCard({
   onBusinessModelItemSummaryChange,
   onKeyUnknownsChange,
   onConfirm,
-  canEdit,
+  isEditing,
+  canToggleEdit,
   canConfirm,
+  onStartEditing,
+  onStopEditing,
 }: {
   understandingDraft: UnderstandingResult;
   confirmationState: UnderstandingConfirmationState;
@@ -378,97 +569,174 @@ function UnderstandingCard({
   ) => void;
   onKeyUnknownsChange: (value: string) => void;
   onConfirm: () => void;
-  canEdit: boolean;
+  isEditing: boolean;
+  canToggleEdit: boolean;
   canConfirm: boolean;
+  onStartEditing: () => void;
+  onStopEditing: () => void;
 }) {
   return (
-    <div className="border-b border-[color:var(--line)]">
-      <div className="px-5 py-4">
+    <div className="space-y-4 px-5 py-5">
+      <div className="rounded-[18px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-lg font-semibold text-[color:var(--ink)]">理解确认</div>
-            <div className="mt-1 text-xs text-[color:var(--ink-muted)]">
-              先确认项目定位、目标对象、当前进展和六问结构，再进入三层分析。
-            </div>
           </div>
-          <UnderstandingConfirmationBadge state={confirmationState} />
-        </div>
-        <div className="mt-4">
-          <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
-            项目名称
+          <div className="flex items-center gap-2">
+            <UnderstandingConfirmationBadge state={confirmationState} />
+            <button
+              type="button"
+              onClick={isEditing ? onStopEditing : onStartEditing}
+              disabled={!canToggleEdit}
+              className={cn(
+                'rounded-full border px-3 py-1 text-xs font-medium transition',
+                canToggleEdit
+                  ? 'border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
+                  : 'border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
+                'disabled:cursor-not-allowed',
+              )}
+            >
+              {isEditing ? '收起编辑' : '编辑理解'}
+            </button>
           </div>
-          <input
-            value={understandingDraft.projectName}
-            onChange={(event) => onProjectNameChange(event.target.value)}
-            readOnly={!canEdit}
-            className={cn(
-              'mt-2 w-full border border-[color:var(--line)] px-3 py-3 text-base font-semibold text-[color:var(--ink)] outline-none transition',
-              canEdit
-                ? 'bg-white focus:border-[color:var(--brand)]'
-                : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
-            )}
-          />
         </div>
-        {sourceWindow ? (
-          <div className="mt-4 text-right">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_120px]">
+          <div>
             <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
-              输入窗口
+              项目名称
             </div>
-            <div className="mt-1 text-sm font-semibold text-[color:var(--ink)]">
-              {sourceWindow.analyzedChars} / {sourceWindow.sourceLength}
-            </div>
+            {isEditing ? (
+              <input
+                value={understandingDraft.projectName}
+                onChange={(event) => onProjectNameChange(event.target.value)}
+                readOnly={!canToggleEdit}
+                name="projectName"
+                aria-label="项目名称"
+                autoComplete="off"
+                className={cn(
+                  'mt-2 w-full border border-[color:var(--line)] px-3 py-3 text-base font-semibold text-[color:var(--ink)] outline-none transition',
+                  canToggleEdit
+                    ? 'bg-white focus:border-[color:var(--brand)]'
+                    : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+                )}
+              />
+            ) : (
+              <div className="mt-2 text-lg font-semibold text-[color:var(--ink)]">
+                {understandingDraft.projectName}
+              </div>
+            )}
           </div>
-        ) : null}
+          {sourceWindow ? (
+            <div className="rounded-[14px] border border-[color:var(--line)] bg-white px-3 py-3 text-right">
+              <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+                输入窗口
+              </div>
+              <div className="mt-2 text-lg font-semibold text-[color:var(--ink)]">
+                {sourceWindow.analyzedChars}
+              </div>
+              <div className="text-xs text-[color:var(--ink-muted)]">
+                / {sourceWindow.sourceLength}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <UnderstandingBlock
-        title="项目定位"
-        summary={understandingDraft.projectPositioning.summary}
-        onSummaryChange={(value) => onSectionSummaryChange('projectPositioning', value)}
-        disabled={!canEdit}
-      />
-      <UnderstandingBlock
-        title="目标对象"
-        summary={understandingDraft.targetCustomer.summary}
-        onSummaryChange={(value) => onSectionSummaryChange('targetCustomer', value)}
-        disabled={!canEdit}
-      />
-      <UnderstandingBlock
-        title="产品进展"
-        summary={understandingDraft.productProgress.summary}
-        onSummaryChange={(value) => onSectionSummaryChange('productProgress', value)}
-        disabled={!canEdit}
-      />
-      <UnderstandingBlock
-        title="融资进展"
-        summary={understandingDraft.financingProgress.summary}
-        onSummaryChange={(value) => onSectionSummaryChange('financingProgress', value)}
-        disabled={!canEdit}
-      />
+      <div className="grid gap-4 md:grid-cols-2">
+        {isEditing ? (
+          <>
+            <UnderstandingBlock
+              title="项目定位"
+              summary={understandingDraft.projectPositioning.summary}
+              onSummaryChange={(value) => onSectionSummaryChange('projectPositioning', value)}
+              disabled={!canToggleEdit}
+              fieldName="projectPositioning"
+              rows={5}
+            />
+            <UnderstandingBlock
+              title="目标对象"
+              summary={understandingDraft.targetCustomer.summary}
+              onSummaryChange={(value) => onSectionSummaryChange('targetCustomer', value)}
+              disabled={!canToggleEdit}
+              fieldName="targetCustomer"
+              rows={5}
+            />
+            <UnderstandingBlock
+              title="产品进展"
+              summary={understandingDraft.productProgress.summary}
+              onSummaryChange={(value) => onSectionSummaryChange('productProgress', value)}
+              disabled={!canToggleEdit}
+              fieldName="productProgress"
+              rows={5}
+            />
+            <UnderstandingBlock
+              title="融资进展"
+              summary={understandingDraft.financingProgress.summary}
+              onSummaryChange={(value) => onSectionSummaryChange('financingProgress', value)}
+              disabled={!canToggleEdit}
+              fieldName="financingProgress"
+              rows={5}
+            />
+          </>
+        ) : (
+          <>
+            <UnderstandingReadBlock
+              title="项目定位"
+              summary={understandingDraft.projectPositioning.summary}
+            />
+            <UnderstandingReadBlock
+              title="目标对象"
+              summary={understandingDraft.targetCustomer.summary}
+            />
+            <UnderstandingReadBlock
+              title="产品进展"
+              summary={understandingDraft.productProgress.summary}
+            />
+            <UnderstandingReadBlock
+              title="融资进展"
+              summary={understandingDraft.financingProgress.summary}
+            />
+          </>
+        )}
+      </div>
 
-      <div className="border-t border-[color:var(--line)] px-5 py-4">
+      <div className="rounded-[20px] bg-white px-5 py-4 shadow-[inset_0_0_0_1px_var(--line-soft)]">
         <div className="text-sm font-semibold text-[color:var(--ink)]">六问结构</div>
-        <UnderstandingTextArea
-          value={understandingDraft.businessModelDiagnosis.summary}
-          onChange={onBusinessModelSummaryChange}
-          disabled={!canEdit}
-          rows={4}
-        />
+        {isEditing ? (
+          <UnderstandingTextArea
+            value={understandingDraft.businessModelDiagnosis.summary}
+            onChange={onBusinessModelSummaryChange}
+            disabled={!canToggleEdit}
+            name="businessModelSummary"
+            ariaLabel="六问结构总览"
+            rows={4}
+          />
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
+            {understandingDraft.businessModelDiagnosis.summary}
+          </p>
+        )}
         <div className="mt-4 space-y-3">
           {understandingDraft.businessModelDiagnosis.items.map((item) => (
             <div
               key={item.key}
-              className="flex items-start justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0"
+              className="flex items-start justify-between gap-3 rounded-[16px] bg-[color:var(--surface-subtle)] px-4 py-4"
             >
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
-                <UnderstandingTextArea
-                  value={item.summary}
-                  onChange={(value) =>
-                    onBusinessModelItemSummaryChange(item.key, value)
-                  }
-                  disabled={!canEdit}
-                />
+                {isEditing ? (
+                  <UnderstandingTextArea
+                    value={item.summary}
+                    onChange={(value) =>
+                      onBusinessModelItemSummaryChange(item.key, value)
+                    }
+                    disabled={!canToggleEdit}
+                    name={item.key}
+                    ariaLabel={item.label}
+                  />
+                ) : (
+                  <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{item.summary}</p>
+                )}
               </div>
               <UnderstandingStatusBadge status={item.status} />
             </div>
@@ -477,19 +745,32 @@ function UnderstandingCard({
 
         <div className="mt-4 border-t border-[color:var(--line)] pt-4">
           <div className="text-sm font-semibold text-[color:var(--ink)]">待确认信息</div>
-          <UnderstandingTextArea
-            value={understandingDraft.businessModelDiagnosis.keyUnknowns.join('\n')}
-            onChange={onKeyUnknownsChange}
-            disabled={!canEdit}
-            rows={4}
-          />
-          <div className="mt-2 text-xs text-[color:var(--ink-muted)]">
-            每行一条，确认后这份理解才会用于分析。
-          </div>
+          {isEditing ? (
+            <UnderstandingTextArea
+              value={understandingDraft.businessModelDiagnosis.keyUnknowns.join('\n')}
+              onChange={onKeyUnknownsChange}
+              disabled={!canToggleEdit}
+              name="keyUnknowns"
+              ariaLabel="待确认信息"
+              rows={4}
+            />
+          ) : (
+            <div className="mt-3 space-y-2">
+              {understandingDraft.businessModelDiagnosis.keyUnknowns.map((item, index) => (
+                <div
+                  key={`${item}-${index}`}
+                  className="flex items-start gap-3 text-sm leading-6 text-[color:var(--ink-soft)]"
+                >
+                  <span className="mt-[5px] text-[10px] text-[color:var(--warning-ink)]">●</span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
+      <div className="rounded-[18px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
         <div className="text-sm font-medium text-[color:var(--ink)]">
           {confirmationState === 'confirmed'
             ? '当前分析会锁定这份已确认理解。继续编辑会撤销确认并清空已有分析。'
@@ -511,6 +792,100 @@ function UnderstandingCard({
             <CheckCircle2 size={15} />
             {confirmationState === 'confirmed' ? '已确认理解' : '确认理解草稿'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RailTabButton({
+  label,
+  active,
+  disabled,
+  controls,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  disabled?: boolean;
+  controls: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      role="tab"
+      aria-selected={active}
+      aria-controls={controls}
+      className={cn(
+        'border-b-2 px-3 py-2 text-sm font-medium transition',
+        active
+          ? 'border-[color:var(--brand)] text-[color:var(--ink)]'
+          : 'border-transparent text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]',
+        disabled && 'cursor-not-allowed text-[color:var(--ink-muted)] opacity-55 hover:text-[color:var(--ink-muted)]',
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+function RailPlaceholder({
+  title,
+  body,
+}: {
+  title: string;
+  body?: string;
+}) {
+  return (
+    <div className="px-5 py-5">
+      <div className="rounded-[18px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-5">
+        <div className="text-base font-semibold text-[color:var(--ink)]">{title}</div>
+        {body ? (
+          <div className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{body}</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function PendingOverview({
+  mode,
+  confirmationState,
+}: {
+  mode: AnalysisMode;
+  confirmationState: UnderstandingConfirmationState;
+}) {
+  const modeCopy = MODE_COPY[mode];
+  const ready = confirmationState === 'confirmed';
+
+  return (
+    <div className="space-y-5 px-5 py-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <OverviewMetric label="理解状态" value={ready ? '已确认' : '待确认'} />
+        <OverviewMetric
+          label="下一步"
+          value={ready ? modeCopy.analyzeActionLabel : '确认理解'}
+          tone="brand"
+        />
+        <OverviewMetric label="输出项" value={String(modeCopy.pendingSections.length)} />
+      </div>
+
+      <div className="rounded-[20px] bg-white px-5 py-5 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="text-lg font-semibold text-[color:var(--ink)]">输出结构</div>
+          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>
+            {modeCopy.focus}
+          </span>
+        </div>
+        <OutputChecklist items={modeCopy.pendingSections} emphasisIndex={ready ? 1 : 0} />
+      </div>
+
+      <div className="rounded-[20px] bg-[color:var(--surface-subtle)] px-5 py-5 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+        <div className="text-base font-semibold text-[color:var(--ink)]">
+          {ready ? '理解已经冻结，下一步直接进入正式分析。' : '先确认理解，再打开正式分析。'}
         </div>
       </div>
     </div>
@@ -548,13 +923,55 @@ function RewriteActionRow({
   return (
     <div className="border-t border-[color:var(--line)] px-5 py-4 first:border-t-0">
       <div className="flex items-start gap-3">
-        <div className="rounded-full bg-[color:var(--brand-soft)] px-2 py-0.5 text-xs font-semibold text-[color:var(--brand)]">
+        <div className="rounded-full bg-[color:var(--brand-ghost)] px-2 py-0.5 text-xs font-semibold text-[color:var(--brand-strong)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
           {index + 1}
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
           <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{action}</p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PriorityActionList({
+  issues,
+  rewriteActions,
+}: {
+  issues: Issue[];
+  rewriteActions: AnalysisResult['overall']['rewriteSuggestions'];
+}) {
+  return (
+    <div className="overflow-hidden rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(--line-soft)]">
+      <div className="border-b border-[color:var(--line)] px-4 py-3 text-sm font-semibold text-[color:var(--ink)]">
+        优先处理顺序
+      </div>
+      <div className="cv-auto">
+        {issues.map((item, index) => (
+          <div key={`${item.title}-${index}`} className="border-t border-[color:var(--line-soft)] px-4 py-4 first:border-t-0">
+            <div className="flex items-start gap-3">
+              <div className="rounded-full bg-[color:var(--brand-ghost)] px-2 py-0.5 text-xs font-semibold text-[color:var(--brand-strong)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                {index + 1}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="text-sm font-semibold text-[color:var(--ink)]">{item.title}</div>
+                  <div className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', severityTone[item.severity])}>
+                    {severityLabel(item.severity)}
+                  </div>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{item.suggestion}</p>
+                {rewriteActions[index] ? (
+                  <p className="mt-2 text-sm leading-6 text-[color:var(--ink)]">
+                    <span className="text-[color:var(--ink-muted)]">下一步：</span>
+                    {rewriteActions[index]?.action}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -570,7 +987,10 @@ function DimensionRows({ dimensions }: { dimensions: DimensionResult[] }) {
             <StatusBadge status={item.status} />
           </div>
           <p className="text-sm leading-6 text-[color:var(--ink-soft)]">{item.diagnosis}</p>
-          <p className="mt-2 text-sm leading-6 text-[color:var(--brand)]">{item.suggestion}</p>
+          <p className="mt-2 text-sm leading-6 text-[color:var(--ink)]">
+            <span className="text-[color:var(--ink-muted)]">建议：</span>
+            {item.suggestion}
+          </p>
         </div>
       ))}
     </div>
@@ -590,7 +1010,14 @@ function ConsistencyRows({
         <div key={item.key} className="border-b border-[color:var(--line-soft)] px-5 py-4 last:border-b-0">
           <div className="mb-2 flex items-center justify-between gap-3">
             <div className="text-sm font-semibold text-[color:var(--ink)]">{item.label}</div>
-            <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', item.isConsistent ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-xs font-semibold',
+                item.isConsistent
+                  ? 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]'
+                  : 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+              )}
+            >
               {item.isConsistent ? '一致' : '存在张力'}
             </span>
           </div>
@@ -599,12 +1026,12 @@ function ConsistencyRows({
       ))}
 
       {conflicts.length ? (
-        <div className="border-t border-[color:var(--line)] bg-amber-50/70 px-5 py-4">
+        <div className="border-t border-[color:var(--line)] bg-[color:var(--warning-soft)]/80 px-5 py-4">
           <div className="space-y-3">
             {conflicts.map((item, index) => (
               <div key={`${item.title}-${index}`}>
-                <div className="text-sm font-semibold text-amber-900">{item.title}</div>
-                <p className="mt-1 text-sm leading-6 text-amber-800">{item.detail}</p>
+                <div className="text-sm font-semibold text-[color:var(--warning-ink)]">{item.title}</div>
+                <p className="mt-1 text-sm leading-6 text-[color:var(--warning-ink)]">{item.detail}</p>
               </div>
             ))}
           </div>
@@ -624,7 +1051,11 @@ function ConcernColumn({
   tone: 'green' | 'red' | 'blue';
 }) {
   const marker =
-    tone === 'green' ? 'text-emerald-500' : tone === 'red' ? 'text-red-500' : 'text-[color:var(--brand)]';
+    tone === 'green'
+      ? 'text-[color:var(--success-ink)]'
+      : tone === 'red'
+        ? 'text-[color:var(--danger-ink)]'
+        : 'text-[color:var(--brand)]';
 
   return (
     <div className="border border-[color:var(--line)] bg-[color:var(--surface)]">
@@ -650,6 +1081,7 @@ function FollowUpPanel({
   canPrepareFollowUp,
   canAsk,
   followUpHistory,
+  embedded = false,
 }: {
   analysis: AnalysisResult;
   question: string;
@@ -659,6 +1091,7 @@ function FollowUpPanel({
   canPrepareFollowUp: boolean;
   canAsk: boolean;
   followUpHistory: FollowUpTurn[];
+  embedded?: boolean;
 }) {
   const canEditQuestion = canPrepareFollowUp;
   const isSubmitDisabled = !canAsk;
@@ -675,7 +1108,7 @@ function FollowUpPanel({
           : '继续追问更具体的问题';
 
   return (
-    <div className="border-t border-[color:var(--line)]">
+    <div className={cn(!embedded && 'border-t border-[color:var(--line)]')}>
       <div className="border-b border-[color:var(--line)] px-5 py-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
           <MessageSquareMore size={16} />
@@ -692,7 +1125,7 @@ function FollowUpPanel({
             disabled={!canPrepareFollowUp}
             className="flex w-full items-start gap-3 border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-3 text-left text-sm text-[color:var(--ink)] transition hover:border-[color:var(--brand)] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <span className="font-semibold text-[color:var(--brand)]">{index + 1}</span>
+            <span className="font-semibold text-[color:var(--brand-strong)]">{index + 1}</span>
             <span>{item}</span>
           </button>
         ))}
@@ -702,6 +1135,9 @@ function FollowUpPanel({
           onChange={(event) => onQuestionChange(event.target.value)}
           placeholder={placeholder}
           readOnly={!canEditQuestion}
+          aria-label="追问输入"
+          name="followUpQuestion"
+          autoComplete="off"
           className={cn(
             'h-28 w-full resize-none border border-[color:var(--line)] px-4 py-4 text-sm leading-7 text-[color:var(--ink)] outline-none transition',
             canEditQuestion ? 'bg-white focus:border-[color:var(--brand)]' : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
@@ -722,7 +1158,7 @@ function FollowUpPanel({
       {followUpHistory.length ? (
         <div className="border-t border-[color:var(--line)] px-5 py-4">
           <div className="mb-3 text-sm font-semibold text-[color:var(--ink)]">追问历史</div>
-          <div className="space-y-4">
+          <div className="cv-auto space-y-4">
             {followUpHistory.map((turn, index) => (
               <div key={`${turn.question}-${turn.askedAt}-${index}`} className="border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-4">
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">Turn {index + 1}</div>
@@ -737,6 +1173,116 @@ function FollowUpPanel({
   );
 }
 
+function OverviewMetric({
+  label,
+  value,
+  tone = 'default',
+}: {
+  label: string;
+  value: string;
+  tone?: 'default' | 'brand';
+}) {
+  return (
+    <dl
+      className={cn(
+        'rounded-[18px] px-4 py-4 shadow-[inset_0_0_0_1px_var(--line-soft)]',
+        tone === 'brand' ? 'bg-[color:var(--brand-ghost)]' : 'bg-white/92',
+      )}
+    >
+      <dt className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">
+        {label}
+      </dt>
+      <dd className="mt-2 text-xl font-semibold tracking-tight tabular-nums text-[color:var(--ink)]">
+        {value}
+      </dd>
+    </dl>
+  );
+}
+
+function OverviewTab({
+  mode,
+  analysis,
+  onShowDetails,
+  onShowCopilot,
+}: {
+  mode: AnalysisMode;
+  analysis: AnalysisResult;
+  onShowDetails: () => void;
+  onShowCopilot: () => void;
+}) {
+  const modeCopy = MODE_COPY[mode];
+  const priorityIssues = analysis.overall.topIssues.slice(0, 3);
+  const rewriteActions = analysis.overall.rewriteSuggestions.slice(0, 3);
+  const strongestDimension = [...analysis.layer2.dimensions].sort(
+    (a, b) => STATUS_ORDER[b.status] - STATUS_ORDER[a.status],
+  )[0];
+
+  return (
+    <div className="space-y-5 px-5 py-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <OverviewMetric label="理解状态" value="已确认" />
+        <OverviewMetric label="问题数量" value={String(analysis.overall.topIssues.length)} />
+        <OverviewMetric label="追问建议" value={String(analysis.overall.followUpQuestions.length)} tone="brand" />
+      </div>
+
+      <div className="rounded-[22px] bg-[linear-gradient(135deg,rgba(247,250,255,0.98)_0%,rgba(255,255,255,0.98)_72%,rgba(238,244,252,0.96)_100%)] px-5 py-5 shadow-[inset_0_0_0_1px_rgba(213,222,234,0.92)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xl font-semibold tracking-tight text-[color:var(--ink)]">{modeCopy.title}</span>
+          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>
+            {modeCopy.focus}
+          </span>
+        </div>
+        <div className="mt-4 text-2xl font-semibold tracking-tight text-[color:var(--ink)]">
+          {analysis.oneLineVerdict}
+        </div>
+        <p className="mt-3 text-sm leading-7 text-[color:var(--ink-soft)]">
+          {analysis.overall.scenarioVerdict}
+        </p>
+        {strongestDimension ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+              <span className="font-semibold text-[color:var(--ink)]">当前最强支点</span>
+              <span>{strongestDimension.label}</span>
+            </div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+              <span className="font-semibold text-[color:var(--ink)]">改稿动作</span>
+              <span className="tabular-nums">{analysis.overall.rewriteSuggestions.length}</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="rounded-[20px] bg-white px-5 py-5 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+        <div className="mb-1 text-lg font-semibold text-[color:var(--ink)]">{modeCopy.summaryLabel}</div>
+        <div className="mt-4">
+          <DimensionOverview dimensions={analysis.layer2.dimensions} />
+        </div>
+      </div>
+
+      <PriorityActionList issues={priorityIssues} rewriteActions={rewriteActions} />
+
+      <div className="flex flex-wrap gap-2">
+        <ActionButton
+          type="button"
+          onClick={onShowDetails}
+          tone="secondary"
+        >
+          查看完整诊断
+          <ArrowRight size={14} />
+        </ActionButton>
+        <ActionButton
+          type="button"
+          onClick={onShowCopilot}
+          tone="quiet"
+        >
+          去追问
+          <MessageSquareMore size={14} />
+        </ActionButton>
+      </div>
+    </div>
+  );
+}
+
 function EmptyState({
   onFileChange,
   mobileView,
@@ -747,7 +1293,6 @@ function EmptyState({
   mode: AnalysisMode;
 }) {
   const modeCopy = MODE_COPY[mode];
-  const pendingSections = modeCopy.pendingSections;
 
   return (
     <div className={WORKBENCH_SPLIT_CLASS}>
@@ -759,10 +1304,10 @@ function EmptyState({
           </div>
         </div>
 
-        <div className="border-b border-[color:var(--line)] bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
+        <div className="border-b border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-4 sm:px-6 sm:py-6">
           <div className={DOCUMENT_FRAME_CLASS}>
-            <div className="border-b border-[color:var(--line)] px-6 py-4 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">
-              Document
+            <div className="border-b border-[color:var(--line)] px-5 py-3 text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+              原文预览
             </div>
             <div className={DOCUMENT_BODY_CLASS}>
               <div className="border-b border-[color:var(--line-soft)] pb-8">
@@ -789,10 +1334,10 @@ function EmptyState({
                 <section>
                   <div className="h-6 w-36 bg-[color:var(--line-soft)]" />
                   <div className="mt-5 grid gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(220px,0.85fr)]">
-                    <div className="h-56 bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
+                    <div className="h-56 bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2f8_100%)]" />
                     <div className="grid gap-4">
-                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
-                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2fb_100%)]" />
+                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2f8_100%)]" />
+                      <div className="h-[120px] bg-[linear-gradient(180deg,#f7f9fc_0%,#edf2f8_100%)]" />
                     </div>
                   </div>
                 </section>
@@ -813,33 +1358,46 @@ function EmptyState({
 
       <div className={cn('space-y-4', mobileView !== 'analysis' ? 'hidden lg:block' : '')}>
         <Panel className="overflow-hidden rounded-[20px] lg:rounded-[24px]">
-          <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-4">
-            <div className="text-sm font-semibold text-[color:var(--ink)]">分析侧栏</div>
-            <div className="text-sm text-[color:var(--ink-muted)]">待生成</div>
+          <div className="border-b border-[color:var(--line)] px-5 py-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-xl font-semibold text-[color:var(--ink)]">工作台</div>
+              <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-0.5 text-xs font-medium text-[color:var(--ink-muted)]">
+                等待文档
+              </span>
+            </div>
           </div>
-          <div>
-            {pendingSections.map((title, index) => (
-              <div
-                key={title}
-                className={cn(
-                  'flex items-center justify-between gap-4 px-5 py-4',
-                  index === 0 ? '' : 'border-t border-[color:var(--line)]',
-                )}
-              >
-                <div className="text-sm font-semibold text-[color:var(--ink)]">{title}</div>
-                <div className="text-sm font-medium text-[color:var(--ink-muted)]">--</div>
+          <div className="space-y-5 px-5 py-5">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <OverviewMetric label="当前阶段" value="待上传" />
+              <OverviewMetric label="下一步" value="上传 BP" tone="brand" />
+              <OverviewMetric label="当前模式" value={modeCopy.title} />
+            </div>
+
+            <div className="rounded-[20px] bg-white px-5 py-5 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="text-lg font-semibold text-[color:var(--ink)]">输出结构</div>
+                <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>
+                  {modeCopy.focus}
+                </span>
               </div>
-            ))}
-            <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">Mode</div>
-              <div className="mt-2 flex items-center gap-2 text-sm text-[color:var(--ink-soft)]">
+              <OutputChecklist items={modeCopy.pendingSections} emphasisIndex={0} />
+            </div>
+
+            <div className="rounded-[20px] bg-[color:var(--surface-subtle)] px-5 py-5 shadow-[inset_0_0_0_1px_var(--line-soft)]">
+              <div className="text-sm font-semibold text-[color:var(--ink)]">当前模式</div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[color:var(--ink-soft)]">
                 {(['competition', 'investment'] as AnalysisMode[]).map((m) => (
-                  <span key={m} className={cn('rounded-full px-2.5 py-1 font-medium', m === mode ? MODE_COPY[m].badgeTone : 'bg-white text-[color:var(--ink)]')}>
+                  <span
+                    key={m}
+                    className={cn(
+                      'rounded-full px-2.5 py-1 font-medium',
+                      m === mode ? MODE_COPY[m].badgeTone : 'bg-white text-[color:var(--ink)] shadow-[inset_0_0_0_1px_var(--line-soft)]',
+                    )}
+                  >
                     {MODE_COPY[m].title}
                   </span>
                 ))}
               </div>
-              <div className="mt-2 text-xs text-[color:var(--ink-muted)]">{modeCopy.subtitle}</div>
             </div>
           </div>
         </Panel>
@@ -893,10 +1451,10 @@ function DocumentPane({
         </button>
       </div>
 
-      <div className="border-b border-[color:var(--line)] bg-[#f7f9fc] px-4 py-4 sm:px-6 sm:py-6">
+      <div className="border-b border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-4 py-4 sm:px-6 sm:py-6">
         <div className={DOCUMENT_FRAME_CLASS}>
-          <div className="border-b border-[color:var(--line)] px-6 py-4 text-[11px] uppercase tracking-[0.16em] text-[color:var(--ink-muted)]">
-            Document
+          <div className="border-b border-[color:var(--line)] px-5 py-3 text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+            原文预览
           </div>
           {previewKind === 'pdf' && previewUrl ? (
             <div className={DOCUMENT_BODY_CLASS}>
@@ -911,8 +1469,8 @@ function DocumentPane({
               {sections.map((section, index) => (
                 <section key={section.key}>
                   <div className="text-[11px] uppercase tracking-[0.18em] text-[color:var(--ink-muted)]">{String(index + 1).padStart(2, '0')}</div>
-                  <h2 className="mt-2 text-[28px] font-semibold tracking-tight text-[color:var(--ink)] sm:text-[34px]">{section.heading}</h2>
-                  <p className="mt-4 whitespace-pre-wrap text-[15px] leading-8 text-[color:var(--ink-soft)]">{section.body}</p>
+                  <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-[color:var(--ink)] sm:text-[26px]">{section.heading}</h2>
+                  <p className="mt-3 whitespace-pre-wrap text-[14px] leading-7 text-[color:var(--ink-soft)]">{section.body}</p>
                 </section>
               ))}
             </article>
@@ -920,20 +1478,20 @@ function DocumentPane({
         </div>
       </div>
 
-      <div className="grid gap-3 border-b border-[color:var(--line)] px-5 py-4 sm:grid-cols-3">
+      <div className="grid gap-3 border-b border-[color:var(--line)] px-5 py-3 sm:grid-cols-3">
         <div>
           <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">字符数</div>
-          <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">{deferredText.length}</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums text-[color:var(--ink)]">{deferredText.length}</div>
         </div>
         <div>
           <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">场景模式</div>
-          <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">{MODE_COPY[mode].title}</div>
+          <div className="mt-1 text-lg font-semibold text-[color:var(--ink)]">{MODE_COPY[mode].title}</div>
         </div>
         <div>
           <div className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
             {processedLabel}
           </div>
-          <div className="mt-1 text-xl font-semibold text-[color:var(--ink)]">
+          <div className="mt-1 text-lg font-semibold tabular-nums text-[color:var(--ink)]">
             {sourceWindow ? `${sourceWindow.analyzedChars} / ${sourceWindow.sourceLength}` : '未生成'}
           </div>
         </div>
@@ -946,6 +1504,9 @@ function DocumentPane({
             onChange={(event) => onSourceChange(event.target.value)}
             placeholder="上传后可直接修正文案、删掉噪音页或补上下文。"
             readOnly={!sourceEditable}
+            aria-label="文档文本"
+            name="sourceText"
+            autoComplete="off"
             className="h-[260px] w-full resize-none border border-[color:var(--line)] bg-white px-4 py-4 text-sm leading-7 text-[color:var(--ink)] outline-none transition focus:border-[color:var(--brand)]"
           />
         </div>
@@ -972,7 +1533,10 @@ function AnalysisPane({
   onQuestionChange,
   onAsk,
   status,
-  canEditUnderstanding,
+  isUnderstandingEditing,
+  canToggleUnderstandingEdit,
+  onStartUnderstandingEdit,
+  onStopUnderstandingEdit,
   canConfirmUnderstanding,
   canPrepareFollowUp,
   canAsk,
@@ -1001,7 +1565,10 @@ function AnalysisPane({
   onQuestionChange: (value: string) => void;
   onAsk: () => void;
   status: WorkbenchStatus;
-  canEditUnderstanding: boolean;
+  isUnderstandingEditing: boolean;
+  canToggleUnderstandingEdit: boolean;
+  onStartUnderstandingEdit: () => void;
+  onStopUnderstandingEdit: () => void;
   canConfirmUnderstanding: boolean;
   canPrepareFollowUp: boolean;
   canAsk: boolean;
@@ -1015,6 +1582,7 @@ function AnalysisPane({
   }, [analysis, activeLayer]);
 
   const modeCopy = MODE_COPY[mode];
+  const [activeRailTab, setActiveRailTab] = useState<AnalysisRailTab>('overview');
 
   const activeLayerSummary = useMemo(() => {
     if (!analysis) return '';
@@ -1057,251 +1625,356 @@ function AnalysisPane({
     setShowRisks(defaults.showRisks);
   }, [analysis, mode]);
 
+  useEffect(() => {
+    if (analysis) {
+      setActiveRailTab('overview');
+      return;
+    }
+    if (understandingDraft) {
+      setActiveRailTab(
+        confirmationState === 'confirmed' && !isUnderstandingEditing
+          ? 'overview'
+          : 'understanding',
+      );
+      return;
+    }
+    setActiveRailTab('overview');
+  }, [analysis, confirmationState, isUnderstandingEditing, understandingDraft]);
+
   return (
     <div className="space-y-4">
-      <Panel className="overflow-hidden rounded-[20px] lg:rounded-[24px]">
-        {understandingDraft ? (
-          <UnderstandingCard
-            understandingDraft={understandingDraft}
-            confirmationState={confirmationState}
-            sourceWindow={sourceWindow}
-            onProjectNameChange={onProjectNameChange}
-            onSectionSummaryChange={onSectionSummaryChange}
-            onBusinessModelSummaryChange={onBusinessModelSummaryChange}
-            onBusinessModelItemSummaryChange={onBusinessModelItemSummaryChange}
-            onKeyUnknownsChange={onKeyUnknownsChange}
-            onConfirm={onConfirmUnderstanding}
-            canEdit={canEditUnderstanding}
-            canConfirm={canConfirmUnderstanding}
-          />
-        ) : null}
-
-        {!analysis ? (
-          <>
-            {understandingDraft ? (
-              <div className="px-5 py-5">
-                <div className="rounded-[16px] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">
-                    下一步
-                  </div>
-                  <div className="mt-3 text-base font-semibold text-[color:var(--ink)]">
-                    {confirmationState === 'confirmed'
-                      ? '理解已确认，等待开始三层分析'
-                      : '理解草稿待确认'}
-                  </div>
-                  <div className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
-                    {confirmationState === 'confirmed'
-                      ? `点击顶部按钮进入${MODE_COPY[mode].title}的并行三层分析。`
-                      : '先在上方直接修订理解草稿，再点击“确认理解草稿”，分析按钮才会开启。'}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="border-b border-[color:var(--line)] px-5 py-4">
-                  <div className="text-sm font-semibold text-[color:var(--ink)]">分析侧栏</div>
-                </div>
-                <div className="px-5 py-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">诊断摘要</div>
-                  <div className="mt-3 space-y-3 border-t border-[color:var(--line)] pt-4">
-                    <div className="h-5 w-28 bg-[color:var(--line-soft)]" />
-                    <div className="h-4 w-full bg-[color:var(--line-soft)]" />
-                    <div className="h-4 w-4/5 bg-[color:var(--line-soft)]" />
-                  </div>
-                  <div className="mt-5 border-t border-[color:var(--line)] pt-4">
-                    <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--ink-muted)]">商业维度</div>
-                    <div className="mt-4 h-48 bg-[radial-gradient(circle_at_center,rgba(34,94,230,0.18),transparent_58%),linear-gradient(180deg,#f8fafe_0%,#f1f5fb_100%)]" />
-                  </div>
-                  <div className="mt-5 border-t border-[color:var(--line)] pt-5 text-center">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-[color:var(--ink-soft)]">
-                      <ShieldAlert size={20} />
-                    </div>
-                    <div className="mt-4 text-base font-semibold text-[color:var(--ink)]">等待理解确认</div>
-                    <div className="mt-2 text-sm text-[color:var(--ink-soft)]">
-                      上传后先运行理解确认，再进入比赛或融资视角分析。
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="border-b border-[color:var(--line)] px-5 py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl font-semibold text-[color:var(--ink)]">{modeCopy.title}</span>
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>{modeCopy.focus}</span>
-                  </div>
-                  <div className="mt-1 text-xs text-[color:var(--ink-muted)]">{modeCopy.subtitle}</div>
-                  <div className="mt-2 text-sm font-medium text-[color:var(--ink)]">{analysis.oneLineVerdict}</div>
-                </div>
-              </div>
-              <p className="mt-3 text-sm leading-7 text-[color:var(--ink-soft)]">{analysis.overall.scenarioVerdict}</p>
-            </div>
-
-            <div className="border-b border-[color:var(--line)] px-5 py-5">
-              <div className="mb-1 text-lg font-semibold text-[color:var(--ink)]">{modeCopy.summaryLabel}</div>
-              <p className="mb-4 text-xs text-[color:var(--ink-muted)]">{modeCopy.lensDescription}</p>
-              <DimensionOverview dimensions={analysis.layer2.dimensions} />
-            </div>
-
-            <div className="border-b border-[color:var(--line)]">
-              <div className="px-5 py-4 text-lg font-semibold text-[color:var(--ink)]">批注与建议</div>
-              <div>
-                {analysis.overall.topIssues.map((item, index) => (
-                  <div key={`${item.title}-${index}`}>
-                    <IssueRow item={item} index={index} />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="border-t border-[color:var(--line)]">
-              <div className="px-5 py-4 text-lg font-semibold text-[color:var(--ink)]">{modeCopy.rewriteTitle}</div>
-              <div>
-                {analysis.overall.rewriteSuggestions.map((item, index) => (
-                  <div key={`${item.title}-${index}`}>
-                    <RewriteActionRow title={item.title} action={item.action} index={index} />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="border-t border-[color:var(--line)]">
-              <button
-                type="button"
-                onClick={() => setShowLayerDetails((value) => !value)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
-              >
-                <span className="text-lg font-semibold text-[color:var(--ink)]">三层诊断明细</span>
-                <span className="text-[color:var(--ink-muted)]">{showLayerDetails ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
-              </button>
-              {showLayerDetails ? (
-                <div className="border-t border-[color:var(--line)]">
-                  <LayerTabs activeLayer={activeLayer} analysis={analysis} onChange={onActiveLayerChange} />
-                  <div className="px-5 py-4">
-                    <div className="text-sm font-semibold text-[color:var(--ink)]">
-                      {activeLayer === 'layer3' ? modeCopy.layer3Title : LAYER_COPY[activeLayer].title}
-                    </div>
-                    <div className="mt-1 text-xs text-[color:var(--ink-muted)]">{LAYER_COPY[activeLayer].detail}</div>
-                  </div>
-                  <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4 text-sm leading-6 text-[color:var(--ink-soft)]">
-                    {activeLayerSummary}
-                  </div>
-                  <DimensionRows dimensions={layerDimensions} />
-                </div>
-              ) : null}
-            </div>
-
-            {activeLayer === 'layer1' ? (
-              <div className="border-t border-[color:var(--line)]">
-                <button
-                  type="button"
-                  onClick={() => setShowRisks((value) => !value)}
-                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
-                >
-                  <span className="text-lg font-semibold text-[color:var(--ink)]">红旗与缺失项</span>
-                  <span className="text-[color:var(--ink-muted)]">{showRisks ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
-                </button>
-                {showRisks ? (
-                  <div className="border-t border-[color:var(--line)]">
-                    <div className="bg-[color:var(--surface-subtle)] px-5 py-4">
-                      <div className="text-sm font-semibold text-[color:var(--ink)]">阻断提示</div>
-                      <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{analysis.layer1.blockerNote}</p>
-                    </div>
-                    <div className="px-5 py-4">
-                      <div className="space-y-3">
-                        {analysis.layer1.missingItems.map((item, index) => (
-                          <div key={`${item.label}-${index}`} className="flex items-start justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0">
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
-                              <div className="mt-1 text-sm leading-6 text-[color:var(--ink-soft)]">{item.detail}</div>
-                            </div>
-                            {item.present ? (
-                              <CheckCircle2 size={16} className="mt-1 shrink-0 text-emerald-500" />
-                            ) : (
-                              <AlertCircle size={16} className="mt-1 shrink-0 text-red-400" />
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="border-t border-[color:var(--line)] bg-red-50/70 px-5 py-4">
-                      {analysis.layer1.redFlags.length ? (
-                        <div className="space-y-3">
-                          {analysis.layer1.redFlags.map((item, index) => (
-                            <div key={`${item.title}-${index}`}>
-                              <div className="flex items-center gap-2 text-sm font-semibold text-red-700">
-                                <ShieldAlert size={16} />
-                                {item.title}
-                              </div>
-                              <p className="mt-1 text-sm leading-6 text-red-700/90">{item.detail}</p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-sm text-emerald-700">暂未识别到明显红旗项。</div>
-                      )}
-                    </div>
-                  </div>
+      <Panel className="overflow-hidden rounded-[20px] lg:flex lg:max-h-[calc(100vh-1rem)] lg:min-h-[760px] lg:flex-col lg:rounded-[24px]">
+        <div className="border-b border-[color:var(--line)] px-5 py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xl font-semibold text-[color:var(--ink)]">
+                  {analysis ? modeCopy.title : understandingDraft ? '理解工作台' : '工作台'}
+                </span>
+                {analysis ? (
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', modeCopy.badgeTone)}>
+                    {modeCopy.focus}
+                  </span>
+                ) : null}
+                {understandingDraft ? (
+                    <UnderstandingConfirmationBadge state={confirmationState} />
                 ) : null}
               </div>
-            ) : null}
-
-            <div className="border-t border-[color:var(--line)]">
-              <button
-                type="button"
-                onClick={() => setShowConsistency((value) => !value)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
-              >
-                <span className="text-lg font-semibold text-[color:var(--ink)]">一致性检查</span>
-                <span className="text-[color:var(--ink-muted)]">{showConsistency ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
-              </button>
-              {showConsistency ? (
-                <div className="border-t border-[color:var(--line)]">
-                  <div className="bg-[color:var(--surface-subtle)] px-5 py-4">
-                    <div className="text-sm font-semibold text-[color:var(--ink)]">跨模块一致性</div>
-                    <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">{analysis.consistency.summary}</p>
-                  </div>
-                  <ConsistencyRows checks={analysis.consistency.checks} conflicts={analysis.consistency.conflicts} />
-                </div>
-              ) : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {analysis ? (
+                  <>
+                    <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-xs font-medium text-[color:var(--ink)]">
+                      {analysis.oneLineVerdict}
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                      问题 {analysis.overall.topIssues.length}
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                      追问 {analysis.overall.followUpQuestions.length}
+                    </span>
+                  </>
+                ) : understandingDraft ? (
+                  <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-xs font-medium text-[color:var(--ink)]">
+                    {confirmationState === 'confirmed' ? '理解已确认' : '等待人工确认'}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-xs font-medium text-[color:var(--ink)]">
+                    等待上传文档
+                  </span>
+                )}
+              </div>
             </div>
+          </div>
+        </div>
 
-            <div className="border-t border-[color:var(--line)]">
-              <button
-                type="button"
-                onClick={() => setShowConcernColumns((value) => !value)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
-              >
-                <span className="text-lg font-semibold text-[color:var(--ink)]">{modeCopy.concernGoodTitle}与提问</span>
-                <span className="text-[color:var(--ink-muted)]">{showConcernColumns ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
-              </button>
-              {showConcernColumns ? (
-                <div className="border-t border-[color:var(--line)] px-5 py-5">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <ConcernColumn title={modeCopy.concernGoodTitle} items={concernColumns.good} tone="green" />
-                    <ConcernColumn title={modeCopy.concernRiskTitle} items={concernColumns.risks} tone="red" />
-                    <ConcernColumn title={modeCopy.concernQuestionTitle} items={concernColumns.questions} tone="blue" />
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            <FollowUpPanel
-              analysis={analysis}
-              question={question}
-              onQuestionChange={onQuestionChange}
-              onAsk={onAsk}
-              status={status}
-              canPrepareFollowUp={canPrepareFollowUp}
-              canAsk={canAsk}
-              followUpHistory={followUpHistory}
+        <div className="border-b border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-3 py-3">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4" role="tablist" aria-label="分析工作台">
+            <RailTabButton
+              label="理解"
+              active={activeRailTab === 'understanding'}
+              disabled={!understandingDraft}
+              controls="rail-panel-understanding"
+              onClick={() => setActiveRailTab('understanding')}
             />
-          </>
-        )}
+            <RailTabButton
+              label="结论"
+              active={activeRailTab === 'overview'}
+              controls="rail-panel-overview"
+              onClick={() => setActiveRailTab('overview')}
+            />
+            <RailTabButton
+              label="明细"
+              active={activeRailTab === 'details'}
+              disabled={!analysis}
+              controls="rail-panel-details"
+              onClick={() => setActiveRailTab('details')}
+            />
+            <RailTabButton
+              label="追问"
+              active={activeRailTab === 'copilot'}
+              disabled={!analysis}
+              controls="rail-panel-copilot"
+              onClick={() => setActiveRailTab('copilot')}
+            />
+          </div>
+        </div>
+
+        <div className="min-h-0 lg:flex-1 lg:overflow-y-auto">
+          {activeRailTab === 'understanding' ? (
+            <div id="rail-panel-understanding" role="tabpanel" className="panel-entrance">
+            {understandingDraft ? (
+              <UnderstandingCard
+                understandingDraft={understandingDraft}
+                confirmationState={confirmationState}
+                sourceWindow={sourceWindow}
+                onProjectNameChange={onProjectNameChange}
+                onSectionSummaryChange={onSectionSummaryChange}
+                onBusinessModelSummaryChange={onBusinessModelSummaryChange}
+                onBusinessModelItemSummaryChange={onBusinessModelItemSummaryChange}
+                onKeyUnknownsChange={onKeyUnknownsChange}
+                onConfirm={onConfirmUnderstanding}
+                isEditing={isUnderstandingEditing}
+                canToggleEdit={canToggleUnderstandingEdit}
+                canConfirm={canConfirmUnderstanding}
+                onStartEditing={onStartUnderstandingEdit}
+                onStopEditing={onStopUnderstandingEdit}
+              />
+            ) : (
+              <RailPlaceholder
+                title="先生成理解草稿"
+                body="生成后这里会进入可确认状态。"
+              />
+            )}
+            </div>
+          ) : null}
+
+          {activeRailTab === 'overview' ? (
+            <div id="rail-panel-overview" role="tabpanel" className="panel-entrance">
+            {analysis ? (
+              <OverviewTab
+                mode={mode}
+                analysis={analysis}
+                onShowDetails={() => setActiveRailTab('details')}
+                onShowCopilot={() => setActiveRailTab('copilot')}
+              />
+            ) : understandingDraft ? (
+              <PendingOverview mode={mode} confirmationState={confirmationState} />
+            ) : (
+              <RailPlaceholder
+                title="等待理解确认"
+                body="先生成理解草稿，再确认后进入正式分析。"
+              />
+            )}
+            </div>
+          ) : null}
+
+          {activeRailTab === 'details' ? (
+            <div id="rail-panel-details" role="tabpanel" className="panel-entrance">
+            {analysis ? (
+              <>
+                <div className="border-b border-[color:var(--line)] px-5 py-4">
+                  <div className="text-lg font-semibold text-[color:var(--ink)]">完整诊断明细</div>
+                </div>
+
+                <div className="border-b border-[color:var(--line)]">
+                  <div className="px-5 py-4 text-lg font-semibold text-[color:var(--ink)]">批注与建议</div>
+                  <div className="cv-auto">
+                    {analysis.overall.topIssues.map((item, index) => (
+                      <div key={`${item.title}-${index}`}>
+                        <IssueRow item={item} index={index} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-[color:var(--line)]">
+                  <div className="px-5 py-4 text-lg font-semibold text-[color:var(--ink)]">
+                    {modeCopy.rewriteTitle}
+                  </div>
+                  <div className="cv-auto">
+                    {analysis.overall.rewriteSuggestions.map((item, index) => (
+                      <div key={`${item.title}-${index}`}>
+                        <RewriteActionRow title={item.title} action={item.action} index={index} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-[color:var(--line)]">
+                  <button
+                    type="button"
+                    onClick={() => setShowLayerDetails((value) => !value)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+                  >
+                    <span className="text-lg font-semibold text-[color:var(--ink)]">三层诊断明细</span>
+                    <span className="text-[color:var(--ink-muted)]">
+                      {showLayerDetails ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                    </span>
+                  </button>
+                  {showLayerDetails ? (
+                    <div className="border-t border-[color:var(--line)]">
+                      <LayerTabs activeLayer={activeLayer} analysis={analysis} onChange={onActiveLayerChange} />
+                      <div className="px-5 py-4">
+                        <div className="text-sm font-semibold text-[color:var(--ink)]">
+                          {activeLayer === 'layer3' ? modeCopy.layer3Title : LAYER_COPY[activeLayer].title}
+                        </div>
+                        <div className="mt-1 text-xs text-[color:var(--ink-muted)]">
+                          {LAYER_COPY[activeLayer].detail}
+                        </div>
+                      </div>
+                      <div className="border-t border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-5 py-4 text-sm leading-6 text-[color:var(--ink-soft)]">
+                        {activeLayerSummary}
+                      </div>
+                      <DimensionRows dimensions={layerDimensions} />
+                    </div>
+                  ) : null}
+                </div>
+
+                {activeLayer === 'layer1' ? (
+                  <div className="border-t border-[color:var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => setShowRisks((value) => !value)}
+                      className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+                    >
+                      <span className="text-lg font-semibold text-[color:var(--ink)]">红旗与缺失项</span>
+                      <span className="text-[color:var(--ink-muted)]">
+                        {showRisks ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      </span>
+                    </button>
+                    {showRisks ? (
+                      <div className="border-t border-[color:var(--line)]">
+                        <div className="bg-[color:var(--surface-subtle)] px-5 py-4">
+                          <div className="text-sm font-semibold text-[color:var(--ink)]">阻断提示</div>
+                          <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
+                            {analysis.layer1.blockerNote}
+                          </p>
+                        </div>
+                        <div className="px-5 py-4">
+                          <div className="space-y-3">
+                            {analysis.layer1.missingItems.map((item, index) => (
+                              <div
+                                key={`${item.label}-${index}`}
+                                className="flex items-start justify-between gap-3 border-b border-[color:var(--line-soft)] pb-3 last:border-b-0 last:pb-0"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-medium text-[color:var(--ink)]">{item.label}</div>
+                                  <div className="mt-1 text-sm leading-6 text-[color:var(--ink-soft)]">{item.detail}</div>
+                                </div>
+                                {item.present ? (
+                                  <CheckCircle2 size={16} className="mt-1 shrink-0 text-[color:var(--success-ink)]" />
+                                ) : (
+                                  <AlertCircle size={16} className="mt-1 shrink-0 text-[color:var(--danger-ink)]" />
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="border-t border-[color:var(--line)] bg-[color:var(--danger-soft)]/80 px-5 py-4">
+                          {analysis.layer1.redFlags.length ? (
+                            <div className="space-y-3">
+                              {analysis.layer1.redFlags.map((item, index) => (
+                                <div key={`${item.title}-${index}`}>
+                                  <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--danger-ink)]">
+                                    <ShieldAlert size={16} />
+                                    {item.title}
+                                  </div>
+                                  <p className="mt-1 text-sm leading-6 text-[color:var(--danger-ink)]">{item.detail}</p>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-sm text-[color:var(--success-ink)]">暂未识别到明显红旗项。</div>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="border-t border-[color:var(--line)]">
+                  <button
+                    type="button"
+                    onClick={() => setShowConsistency((value) => !value)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+                  >
+                    <span className="text-lg font-semibold text-[color:var(--ink)]">一致性检查</span>
+                    <span className="text-[color:var(--ink-muted)]">
+                      {showConsistency ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                    </span>
+                  </button>
+                  {showConsistency ? (
+                    <div className="border-t border-[color:var(--line)]">
+                      <div className="bg-[color:var(--surface-subtle)] px-5 py-4">
+                        <div className="text-sm font-semibold text-[color:var(--ink)]">跨模块一致性</div>
+                        <p className="mt-2 text-sm leading-6 text-[color:var(--ink-soft)]">
+                          {analysis.consistency.summary}
+                        </p>
+                      </div>
+                      <ConsistencyRows
+                        checks={analysis.consistency.checks}
+                        conflicts={analysis.consistency.conflicts}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="border-t border-[color:var(--line)]">
+                  <button
+                    type="button"
+                    onClick={() => setShowConcernColumns((value) => !value)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+                  >
+                    <span className="text-lg font-semibold text-[color:var(--ink)]">
+                      {modeCopy.concernGoodTitle}与提问
+                    </span>
+                    <span className="text-[color:var(--ink-muted)]">
+                      {showConcernColumns ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                    </span>
+                  </button>
+                  {showConcernColumns ? (
+                    <div className="border-t border-[color:var(--line)] px-5 py-5">
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <ConcernColumn title={modeCopy.concernGoodTitle} items={concernColumns.good} tone="green" />
+                        <ConcernColumn title={modeCopy.concernRiskTitle} items={concernColumns.risks} tone="red" />
+                        <ConcernColumn title={modeCopy.concernQuestionTitle} items={concernColumns.questions} tone="blue" />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <RailPlaceholder
+                title="明细会在分析后出现"
+                body="先完成正式分析，右侧才会展开完整诊断。"
+              />
+            )}
+            </div>
+          ) : null}
+
+          {activeRailTab === 'copilot' ? (
+            <div id="rail-panel-copilot" role="tabpanel" className="panel-entrance">
+            {analysis ? (
+              <FollowUpPanel
+                analysis={analysis}
+                question={question}
+                onQuestionChange={onQuestionChange}
+                onAsk={onAsk}
+                status={status}
+                canPrepareFollowUp={canPrepareFollowUp}
+                canAsk={canAsk}
+                followUpHistory={followUpHistory}
+                embedded
+              />
+            ) : (
+              <RailPlaceholder
+                title="追问区会在分析后开启"
+                body="先完成正式分析，再围绕当前结果继续追问。"
+              />
+            )}
+            </div>
+          ) : null}
+        </div>
       </Panel>
     </div>
   );
@@ -1327,6 +2000,7 @@ export function Workbench() {
   const [previewKind, setPreviewKind] = useState<'pdf' | 'text' | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(false);
+  const [isUnderstandingEditing, setIsUnderstandingEditing] = useState(false);
   const readRequestIdRef = useRef(0);
   const understandRequestIdRef = useRef(0);
   const analyzeRequestIdRef = useRef(0);
@@ -1342,6 +2016,12 @@ export function Workbench() {
   const confirmationState = getUnderstandingConfirmationState({
     hasUnderstandingDraft: Boolean(understandingDraft),
     hasConfirmedUnderstanding: Boolean(confirmedUnderstanding),
+  });
+  const currentStage = getCurrentStage({
+    hasDocument,
+    hasUnderstandingDraft: Boolean(understandingDraft),
+    hasConfirmedUnderstanding: Boolean(confirmedUnderstanding),
+    hasAnalysis: Boolean(analysis),
   });
   const understandingDraftConfirmable = canConfirmUnderstandingDraft(understandingDraft);
   const availability = useMemo(
@@ -1365,6 +2045,31 @@ export function Workbench() {
       understandingDraftConfirmable,
     ],
   );
+  const stageFocus = useMemo(() => {
+    if (currentStage === 'upload') {
+      return { title: '上传 BP' };
+    }
+    if (currentStage === 'understand') {
+      return { title: '生成理解' };
+    }
+    if (currentStage === 'confirm') {
+      return { title: '确认理解' };
+    }
+    if (currentStage === 'analyze') {
+      return { title: MODE_COPY[mode].analyzeActionLabel };
+    }
+    return { title: '查看结果' };
+  }, [currentStage, mode]);
+  const primaryActionKey =
+    currentStage === 'upload'
+      ? 'upload'
+      : currentStage === 'understand'
+        ? 'understand'
+        : currentStage === 'confirm'
+          ? 'confirm'
+          : currentStage === 'analyze'
+            ? 'analyze'
+            : 'download';
 
   useEffect(() => {
     return () => {
@@ -1394,6 +2099,7 @@ export function Workbench() {
     setUnderstandingDraft(null);
     setConfirmedUnderstanding(null);
     setSourceWindow(null);
+    setIsUnderstandingEditing(false);
   }
 
   function updateUnderstandingDraft(
@@ -1519,6 +2225,7 @@ export function Workbench() {
       clearAnalysisState();
       setUnderstandingDraft(cloneUnderstandingResult(result.understanding));
       setConfirmedUnderstanding(null);
+      setIsUnderstandingEditing(false);
       setSourceWindow(result.sourceWindow);
       setMobileView('analysis');
       setStatus('idle');
@@ -1670,7 +2377,19 @@ export function Workbench() {
     if (!understandingDraft || status !== 'idle') return;
 
     setConfirmedUnderstanding(cloneUnderstandingResult(understandingDraft));
+    setIsUnderstandingEditing(false);
     setError('');
+  }
+
+  function handleStartUnderstandingEdit() {
+    if (!understandingDraft || status !== 'idle') return;
+    setIsUnderstandingEditing(true);
+    setError('');
+  }
+
+  function handleStopUnderstandingEdit() {
+    if (status !== 'idle') return;
+    setIsUnderstandingEditing(false);
   }
 
   function handleProjectNameChange(value: string) {
@@ -1769,108 +2488,195 @@ export function Workbench() {
 
   return (
     <div className="min-h-screen bg-[color:var(--bg)] text-[color:var(--ink)]">
+      <a
+        href="#workbench-main"
+        className="skip-link"
+      >
+        跳到主内容
+      </a>
       <MobileViewTabs value={mobileView} onChange={setMobileView} />
 
       <div className="mx-auto max-w-[1580px] px-4 py-4 md:px-6 lg:px-8">
-        <div className="mb-4 flex flex-col gap-3 rounded-[18px] border border-[color:var(--line)] bg-white px-4 py-4 sm:px-5 lg:gap-4 lg:rounded-[22px] lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--brand)] text-base font-bold text-white">BP</div>
-            <div className="text-lg font-semibold text-[color:var(--ink)]">BP 评估助手</div>
-          </div>
+        <header className="mb-4 rounded-[22px] border border-[color:var(--line)] bg-[linear-gradient(180deg,rgba(255,255,255,0.97)_0%,rgba(244,248,253,0.96)_100%)] px-4 py-4 shadow-[0_18px_40px_rgba(18,24,38,0.05)] sm:px-5 lg:px-6 lg:py-5">
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[color:var(--brand)] text-base font-bold text-white shadow-[0_10px_24px_rgba(51,92,153,0.18)]">
+                  BP
+                </div>
+                <div className="text-xl font-semibold tracking-tight text-[color:var(--ink)]">
+                  BP 分析工作台
+                </div>
+                {hasDocument ? (
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                    {fileName}
+                  </span>
+                ) : null}
+              </div>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <ModeTabs mode={mode} onChange={handleModeChange} disabled={!availability.canSwitchMode} />
-            <div className="flex flex-wrap gap-2">
-              <label
-                className={cn(
-                  'inline-flex items-center gap-2 border border-[color:var(--line)] px-4 py-2.5 text-sm font-medium',
-                  availability.canUploadFile
-                    ? 'cursor-pointer bg-white text-[color:var(--ink)]'
-                    : 'cursor-not-allowed bg-[color:var(--surface-subtle)] text-[color:var(--ink-muted)]',
+              <div className="flex flex-col gap-3 xl:items-end">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cn('rounded-full px-2.5 py-1 text-xs font-medium', MODE_COPY[mode].badgeTone)}>
+                    {MODE_COPY[mode].title}
+                  </span>
+                  {understandingDraft ? (
+                    <UnderstandingConfirmationBadge state={confirmationState} />
+                  ) : (
+                    <span className="rounded-full bg-[color:var(--surface-subtle)] px-2.5 py-1 text-xs font-medium text-[color:var(--ink-muted)]">
+                      未生成理解
+                    </span>
+                  )}
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[color:var(--ink)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                    当前动作 · {stageFocus.title}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                  <ModeTabs mode={mode} onChange={handleModeChange} disabled={!availability.canSwitchMode} />
+                  {primaryActionKey === 'upload' ? (
+                    <label
+                      className={cn(
+                        getActionButtonClass('primary', !availability.canUploadFile),
+                        availability.canUploadFile ? 'cursor-pointer' : 'cursor-not-allowed',
+                      )}
+                    >
+                      <Upload size={15} />
+                      上传 BP
+                      <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} disabled={!availability.canUploadFile} />
+                    </label>
+                  ) : primaryActionKey === 'understand' ? (
+                    <ActionButton type="button" tone="primary" onClick={handleUnderstand} disabled={!availability.canUnderstand}>
+                      {status === 'understanding' ? (
+                        <LoaderCircle size={15} className="animate-spin" />
+                      ) : (
+                        <CheckCircle2 size={15} />
+                      )}
+                      {status === 'understanding'
+                        ? getStatusLabel(status)
+                        : understandingDraft
+                          ? '重新生成理解'
+                          : '生成理解'}
+                    </ActionButton>
+                  ) : primaryActionKey === 'confirm' ? (
+                    <ActionButton
+                      type="button"
+                      tone="primary"
+                      onClick={handleConfirmUnderstanding}
+                      disabled={!availability.canConfirmUnderstanding}
+                    >
+                      <CheckCircle2 size={15} />
+                      {confirmationState === 'confirmed' ? '已确认理解' : '确认理解'}
+                    </ActionButton>
+                  ) : primaryActionKey === 'analyze' ? (
+                    <ActionButton type="button" tone="primary" onClick={handleAnalyze} disabled={!availability.canAnalyze}>
+                      {status === 'analyzing' ? (
+                        <LoaderCircle size={15} className="animate-spin" />
+                      ) : (
+                        <ArrowRight size={15} />
+                      )}
+                      {status === 'analyzing'
+                        ? getStatusLabel(status)
+                        : MODE_COPY[mode].analyzeActionLabel}
+                    </ActionButton>
+                  ) : (
+                    <ActionButton type="button" tone="primary" onClick={handleDownload} disabled={!availability.canDownload}>
+                      <Download size={15} />
+                      下载报告
+                    </ActionButton>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <StageRail currentStage={currentStage} />
+
+            <div className="flex flex-col gap-3 rounded-[18px] bg-[color:var(--surface-subtle)] px-4 py-4 shadow-[inset_0_0_0_1px_var(--line-soft)] xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] uppercase tracking-[0.14em] text-[color:var(--ink-muted)]">
+                  阶段说明
+                </span>
+                <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                  {stageFocus.title}
+                </span>
+                {analysis ? (
+                  <>
+                    <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                      问题 {analysis.overall.topIssues.length}
+                    </span>
+                    <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                      追问 {analysis.overall.followUpQuestions.length}
+                    </span>
+                  </>
+                ) : understandingDraft ? (
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                    理解草稿已生成
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-medium text-[color:var(--ink-soft)] shadow-[inset_0_0_0_1px_var(--line-soft)]">
+                    等待上传文档
+                  </span>
                 )}
-              >
-                <Upload size={15} />
-                上传 BP
-                <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} disabled={!availability.canUploadFile} />
-              </label>
-              {hasDocument ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleUnderstand}
-                    disabled={!availability.canUnderstand}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {primaryActionKey !== 'upload' ? (
+                  <label
                     className={cn(
-                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
-                      availability.canUnderstand
-                        ? 'border border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
-                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
-                      'disabled:cursor-not-allowed disabled:opacity-100',
+                      getActionButtonClass('secondary', !availability.canUploadFile),
+                      availability.canUploadFile ? 'cursor-pointer' : 'cursor-not-allowed',
                     )}
                   >
+                    <Upload size={15} />
+                    上传 BP
+                    <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={handleFileChange} disabled={!availability.canUploadFile} />
+                  </label>
+                ) : null}
+                {hasDocument && primaryActionKey !== 'understand' ? (
+                  <ActionButton type="button" tone="quiet" onClick={handleUnderstand} disabled={!availability.canUnderstand}>
                     {status === 'understanding' ? (
                       <LoaderCircle size={15} className="animate-spin" />
                     ) : (
                       <CheckCircle2 size={15} />
                     )}
-                    {status === 'understanding'
-                      ? getStatusLabel(status)
-                      : understandingDraft
-                        ? '重新生成理解'
-                        : '理解确认'}
-                  </button>
-                  <button
+                    {understandingDraft ? '重新生成理解' : '生成理解'}
+                  </ActionButton>
+                ) : null}
+                {hasDocument &&
+                confirmationState !== 'confirmed' &&
+                primaryActionKey !== 'confirm' ? (
+                  <ActionButton
                     type="button"
+                    tone="quiet"
                     onClick={handleConfirmUnderstanding}
                     disabled={!availability.canConfirmUnderstanding}
-                    className={cn(
-                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
-                      availability.canConfirmUnderstanding
-                        ? 'border border-[color:var(--line)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand)]'
-                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
-                      'disabled:cursor-not-allowed disabled:opacity-100',
-                    )}
                   >
                     <CheckCircle2 size={15} />
-                    {confirmationState === 'confirmed' ? '已确认理解' : '确认理解'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAnalyze}
-                    disabled={!availability.canAnalyze}
-                    className="inline-flex items-center justify-center gap-2 bg-[color:var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[color:var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    {status === 'analyzing' ? (
-                      <LoaderCircle size={15} className="animate-spin" />
-                    ) : (
-                      <ArrowRight size={15} />
-                    )}
-                    {status === 'analyzing'
-                      ? getStatusLabel(status)
-                      : MODE_COPY[mode].analyzeActionLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    disabled={!availability.canDownload}
-                    className={cn(
-                      'inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition',
-                      availability.canDownload
-                        ? 'bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)]'
-                        : 'border border-[color:var(--line)] bg-white text-[color:var(--ink-muted)]',
-                      'disabled:cursor-not-allowed disabled:opacity-100',
-                    )}
-                  >
+                    确认理解
+                  </ActionButton>
+                ) : null}
+                {hasDocument && primaryActionKey !== 'analyze' ? (
+                  <ActionButton type="button" tone="quiet" onClick={handleAnalyze} disabled={!availability.canAnalyze}>
+                    <ArrowRight size={15} />
+                    {analysis ? '重新分析' : MODE_COPY[mode].analyzeActionLabel}
+                  </ActionButton>
+                ) : null}
+                {availability.canDownload && primaryActionKey !== 'download' ? (
+                  <ActionButton type="button" tone="quiet" onClick={handleDownload} disabled={!availability.canDownload}>
                     <Download size={15} />
                     下载报告
-                  </button>
-                </>
-              ) : null}
+                  </ActionButton>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
+        </header>
 
         {error ? (
-          <div className="mb-4 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div
+            className="mb-4 border border-[color:var(--danger-soft)] bg-[color:var(--danger-soft)] px-4 py-3 text-sm text-[color:var(--danger-ink)]"
+            role="alert"
+            aria-live="polite"
+          >
             <div className="flex items-start gap-2">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               {error}
@@ -1878,6 +2684,7 @@ export function Workbench() {
           </div>
         ) : null}
 
+        <main id="workbench-main" aria-busy={status !== 'idle'}>
         {!hasDocument ? (
           <EmptyState onFileChange={handleFileChange} mobileView={mobileView} mode={mode} />
         ) : (
@@ -1898,7 +2705,7 @@ export function Workbench() {
               />
 
               {sourceWindow?.truncatedForAnalysis ? (
-                <div className="mt-4 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <div className="mt-4 border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-4 py-3 text-sm text-[color:var(--warning-ink)]">
                   本轮{sourceWindowActionLabel}只使用了前 {sourceWindow.analyzedChars} /{' '}
                   {sourceWindow.sourceLength} 字。
                 </div>
@@ -1924,7 +2731,10 @@ export function Workbench() {
                 onQuestionChange={setQuestion}
                 onAsk={handleAsk}
                 status={status}
-                canEditUnderstanding={status === 'idle' && Boolean(understandingDraft)}
+                isUnderstandingEditing={isUnderstandingEditing}
+                canToggleUnderstandingEdit={status === 'idle' && Boolean(understandingDraft)}
+                onStartUnderstandingEdit={handleStartUnderstandingEdit}
+                onStopUnderstandingEdit={handleStopUnderstandingEdit}
                 canConfirmUnderstanding={
                   availability.canConfirmUnderstanding &&
                   confirmationState !== 'confirmed'
@@ -1936,6 +2746,7 @@ export function Workbench() {
             </aside>
           </div>
         )}
+        </main>
       </div>
     </div>
   );
