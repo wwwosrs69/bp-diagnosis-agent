@@ -76,6 +76,134 @@ export interface BusinessModelDiagnosis {
   keyUnknowns: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Business model deep analysis — four-step structure (Layer 2 only)
+// ---------------------------------------------------------------------------
+
+export type StakeholderCategory =
+  | 'endUser'
+  | 'supplier'
+  | 'channelPlatform'
+  | 'capital'
+  | 'partner'
+  | 'regulator';
+
+export interface StakeholderNode {
+  category: StakeholderCategory;
+  name: string;
+  isExplicit: boolean;
+  note: string;
+}
+
+export interface StakeholderMissingNode {
+  category: StakeholderCategory;
+  description: string;
+}
+
+export interface StakeholderMap {
+  identified: StakeholderNode[];
+  missingNodes: StakeholderMissingNode[];
+}
+
+export type TransactionElementStatus = 'clear' | 'partial' | 'undefined';
+export type EdgeStatus = 'defined' | 'partial' | 'undefined';
+
+export interface TransactionElement {
+  status: TransactionElementStatus;
+  content: string;
+}
+
+export interface TransactionEdge {
+  counterparty: string;
+  edgeStatus: EdgeStatus;
+  subject: TransactionElement;
+  content: TransactionElement;
+  modeAndPricing: TransactionElement;
+  valueDistribution: TransactionElement;
+  note: string;
+}
+
+export type SixElementKey =
+  | 'positioning'
+  | 'businessSystem'
+  | 'keyResources'
+  | 'profitModel'
+  | 'cashFlow'
+  | 'enterpriseValue';
+
+export type SixElementStatus = 'aligned' | 'partial' | 'rupture';
+
+export interface SixElementCheck {
+  key: SixElementKey;
+  label: string;
+  summary: string;
+  status: SixElementStatus;
+}
+
+export interface SixElementRupture {
+  description: string;
+  involvedElements: SixElementKey[];
+}
+
+export interface SixElementConsistency {
+  elements: SixElementCheck[];
+  ruptures: SixElementRupture[];
+  overallStatus: 'coherent' | 'fragmented' | 'broken';
+}
+
+export type ResilienceItemKey =
+  | 'structuralDifferentiation'
+  | 'riskSharing'
+  | 'transactionCostReduction'
+  | 'resourceLeverage'
+  | 'ecosystemEvolvability';
+
+export type ResilienceRating = 'strong' | 'moderate' | 'weak' | 'absent';
+
+export interface ResilienceItem {
+  key: ResilienceItemKey;
+  label: string;
+  rating: ResilienceRating;
+  conclusion: string;
+}
+
+export interface ResilienceDiagnosis {
+  items: ResilienceItem[];
+}
+
+export interface BusinessModelDiagnosisDeep extends BusinessModelDiagnosis {
+  stakeholderMap: StakeholderMap;
+  transactionEdges: TransactionEdge[];
+  sixElementConsistency: SixElementConsistency;
+  resilienceDiagnosis: ResilienceDiagnosis;
+}
+
+export const STAKEHOLDER_CATEGORY_LABEL: Record<StakeholderCategory, string> = {
+  endUser: '终端用户',
+  supplier: '供应商/资源方',
+  channelPlatform: '渠道与平台',
+  capital: '资金方',
+  partner: '协作伙伴',
+  regulator: '监管/制度方',
+};
+
+export const SIX_ELEMENT_DEFINITIONS: Array<{ key: SixElementKey; label: string }> = [
+  { key: 'positioning', label: '定位' },
+  { key: 'businessSystem', label: '业务系统' },
+  { key: 'keyResources', label: '关键资源能力' },
+  { key: 'profitModel', label: '盈利模式' },
+  { key: 'cashFlow', label: '现金流结构' },
+  { key: 'enterpriseValue', label: '企业价值' },
+];
+
+export const RESILIENCE_ITEM_DEFINITIONS: Array<{ key: ResilienceItemKey; label: string }> = [
+  { key: 'structuralDifferentiation', label: 'D1 结构差异化' },
+  { key: 'riskSharing', label: 'D2 风险共担' },
+  { key: 'transactionCostReduction', label: 'D3 交易成本压缩' },
+  { key: 'resourceLeverage', label: 'D4 资源能力杠杆' },
+  { key: 'ecosystemEvolvability', label: 'D5 生态可演化性' },
+];
+
 export interface UnderstandingSection {
   summary: string;
   evidence: EvidenceRef[];
@@ -152,7 +280,7 @@ export interface Layer1Result {
 export interface Layer2Result {
   summary: string;
   dimensions: DimensionResult[];
-  businessModelDiagnosis: BusinessModelDiagnosis;
+  businessModelDiagnosis: BusinessModelDiagnosisDeep;
 }
 
 export interface Layer3Result {

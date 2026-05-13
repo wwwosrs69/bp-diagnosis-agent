@@ -18,14 +18,20 @@ import { cn, readFileAsText, severityLabel, trimText } from '../../lib';
 import type {
   AnalysisMode,
   AnalysisResult,
+  BusinessModelDiagnosisDeep,
   ConsistencyCheck,
   ConsistencyConflict,
   DimensionResult,
   DimensionStatus,
   FollowUpTurn,
   Issue,
+  ResilienceRating,
   SourceWindow,
+  StakeholderCategory,
   UnderstandingResult,
+} from '../../../shared/analysis';
+import {
+  STAKEHOLDER_CATEGORY_LABEL,
 } from '../../../shared/analysis';
 function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -1199,6 +1205,248 @@ function OverviewMetric({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Business model deep analysis UI components
+// ---------------------------------------------------------------------------
+
+const STAKEHOLDER_CATEGORY_TONE: Record<StakeholderCategory, string> = {
+  endUser: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  supplier: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  channelPlatform: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
+  capital: 'bg-[color:var(--brand-ghost)] text-[color:var(--brand-strong)]',
+  partner: 'bg-[color:var(--surface-subtle)] text-[color:var(--ink)]',
+  regulator: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+};
+
+const EDGE_STATUS_TONE: Record<string, string> = {
+  defined: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  partial: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  undefined: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+};
+
+const ELEMENT_STATUS_TONE: Record<string, string> = {
+  aligned: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  partial: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  rupture: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+};
+
+const ELEMENT_STATUS_LABEL: Record<string, string> = {
+  aligned: '支撑',
+  partial: '部分',
+  rupture: '断裂',
+};
+
+const RESILIENCE_RATING_TONE: Record<ResilienceRating, string> = {
+  strong: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+  moderate: 'bg-[color:var(--info-soft)] text-[color:var(--info-ink)]',
+  weak: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+  absent: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+};
+
+const RESILIENCE_RATING_LABEL: Record<ResilienceRating, string> = {
+  strong: '强',
+  moderate: '中',
+  weak: '弱',
+  absent: '缺失',
+};
+
+const TRANSACTION_ELEMENT_LABELS: Record<string, string> = {
+  subject: '交易主体',
+  content: '交易内容',
+  modeAndPricing: '定价方式',
+  valueDistribution: '收益分配',
+};
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mb-3 text-sm font-semibold text-[color:var(--ink)]">{children}</div>
+  );
+}
+
+function StakeholderMapPanel({ data }: { data: BusinessModelDiagnosisDeep['stakeholderMap'] }) {
+  return (
+    <div className="space-y-3">
+      <SectionTitle>Step 1 — 利益相关者全图</SectionTitle>
+      <div className="space-y-2">
+        {data.identified.map((node, i) => (
+          <div
+            key={`${node.category}-${i}`}
+            className="flex items-start gap-2 rounded-[14px] border border-[color:var(--line-soft)] bg-white px-3 py-2.5"
+          >
+            <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', STAKEHOLDER_CATEGORY_TONE[node.category])}>
+              {STAKEHOLDER_CATEGORY_LABEL[node.category]}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-[color:var(--ink)]">{node.name}</span>
+                {!node.isExplicit && (
+                  <span className="rounded-full bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[10px] text-[color:var(--ink-muted)]">隐性</span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs leading-5 text-[color:var(--ink-soft)]">{node.note}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      {data.missingNodes.length > 0 && (
+        <div className="rounded-[14px] border border-[color:var(--danger-soft)] bg-[color:var(--danger-soft)]/30 px-3 py-2.5">
+          <div className="mb-1.5 text-xs font-semibold text-[color:var(--danger-ink)]">BP 遗漏节点</div>
+          <div className="space-y-1">
+            {data.missingNodes.map((node, i) => (
+              <div key={`missing-${i}`} className="flex items-start gap-2 text-xs text-[color:var(--ink-soft)]">
+                <span className={cn('mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 font-semibold', STAKEHOLDER_CATEGORY_TONE[node.category])}>
+                  {STAKEHOLDER_CATEGORY_LABEL[node.category]}
+                </span>
+                <span className="leading-5">{node.description}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TransactionEdgesPanel({ edges }: { edges: BusinessModelDiagnosisDeep['transactionEdges'] }) {
+  return (
+    <div className="space-y-3">
+      <SectionTitle>Step 2 — 交易边四要素拆解</SectionTitle>
+      <div className="space-y-3">
+        {edges.map((edge, i) => (
+          <div key={`edge-${i}`} className="rounded-[14px] border border-[color:var(--line-soft)] bg-white px-3 py-3">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-sm font-semibold text-[color:var(--ink)]">↔ {edge.counterparty}</span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', EDGE_STATUS_TONE[edge.edgeStatus])}>
+                {edge.edgeStatus === 'defined' ? '已定义' : edge.edgeStatus === 'partial' ? '部分定义' : '未定义'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['subject', 'content', 'modeAndPricing', 'valueDistribution'] as const).map((key) => {
+                const el = edge[key];
+                return (
+                  <div key={key} className="rounded-[10px] bg-[color:var(--surface-subtle)] px-2.5 py-2">
+                    <div className="flex items-center gap-1 mb-1">
+                      <span className="text-[10px] font-semibold text-[color:var(--ink-muted)]">{TRANSACTION_ELEMENT_LABELS[key]}</span>
+                      <span className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[9px] font-semibold',
+                        el.status === 'clear' ? 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]'
+                        : el.status === 'partial' ? 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]'
+                        : 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+                      )}>
+                        {el.status === 'clear' ? '清楚' : el.status === 'partial' ? '部分' : '未定义'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-4 text-[color:var(--ink-soft)]">{el.content}</p>
+                  </div>
+                );
+              })}
+            </div>
+            {edge.note ? (
+              <p className="mt-2 text-[11px] leading-4 text-[color:var(--danger-ink)]">{edge.note}</p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SixElementPanel({ data }: { data: BusinessModelDiagnosisDeep['sixElementConsistency'] }) {
+  const OVERALL_LABEL: Record<string, string> = {
+    coherent: '整体自洽',
+    fragmented: '局部断裂',
+    broken: '严重不自洽',
+  };
+  const OVERALL_TONE: Record<string, string> = {
+    coherent: 'bg-[color:var(--success-soft)] text-[color:var(--success-ink)]',
+    fragmented: 'bg-[color:var(--warning-soft)] text-[color:var(--warning-ink)]',
+    broken: 'bg-[color:var(--danger-soft)] text-[color:var(--danger-ink)]',
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <SectionTitle>Step 3 — 六要素一致性</SectionTitle>
+        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', OVERALL_TONE[data.overallStatus])}>
+          {OVERALL_LABEL[data.overallStatus]}
+        </span>
+      </div>
+      <div className="space-y-1.5">
+        {data.elements.map((el) => (
+          <div key={el.key} className="flex items-start gap-2 rounded-[12px] border border-[color:var(--line-soft)] bg-white px-3 py-2">
+            <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', ELEMENT_STATUS_TONE[el.status])}>
+              {ELEMENT_STATUS_LABEL[el.status]}
+            </span>
+            <div className="min-w-0">
+              <span className="text-xs font-semibold text-[color:var(--ink)]">{el.label}</span>
+              <p className="mt-0.5 text-xs leading-5 text-[color:var(--ink-soft)]">{el.summary}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      {data.ruptures.length > 0 && (
+        <div className="rounded-[12px] border border-[color:var(--danger-soft)] bg-[color:var(--danger-soft)]/30 px-3 py-2.5 space-y-1.5">
+          <div className="text-xs font-semibold text-[color:var(--danger-ink)]">断裂点</div>
+          {data.ruptures.map((r, i) => (
+            <p key={i} className="text-xs leading-5 text-[color:var(--ink-soft)]">{r.description}</p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResiliencePanel({ data }: { data: BusinessModelDiagnosisDeep['resilienceDiagnosis'] }) {
+  return (
+    <div className="space-y-3">
+      <SectionTitle>Step 4 — 韧性五项诊断</SectionTitle>
+      <div className="space-y-2">
+        {data.items.map((item) => (
+          <div key={item.key} className="flex items-start gap-2 rounded-[12px] border border-[color:var(--line-soft)] bg-white px-3 py-2.5">
+            <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', RESILIENCE_RATING_TONE[item.rating])}>
+              {RESILIENCE_RATING_LABEL[item.rating]}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[color:var(--ink)]">{item.label}</div>
+              <p className="mt-0.5 text-xs leading-5 text-[color:var(--ink-soft)]">{item.conclusion}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BusinessModelDeepPanel({ bmd }: { bmd: BusinessModelDiagnosisDeep }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(--line-soft)]">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+      >
+        <div>
+          <span className="text-sm font-semibold text-[color:var(--ink)]">商业模式深度诊断</span>
+          <span className="ml-2 text-xs text-[color:var(--ink-muted)]">利益相关者 · 交易边 · 六要素 · 韧性</span>
+        </div>
+        <span className="text-[color:var(--ink-muted)]">
+          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-[color:var(--line-soft)] px-5 pb-5 pt-4 space-y-6">
+          <StakeholderMapPanel data={bmd.stakeholderMap} />
+          <TransactionEdgesPanel edges={bmd.transactionEdges} />
+          <SixElementPanel data={bmd.sixElementConsistency} />
+          <ResiliencePanel data={bmd.resilienceDiagnosis} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OverviewTab({
   mode,
   analysis,
@@ -1258,6 +1506,8 @@ function OverviewTab({
           <DimensionOverview dimensions={analysis.layer2.dimensions} />
         </div>
       </div>
+
+      <BusinessModelDeepPanel bmd={analysis.layer2.businessModelDiagnosis} />
 
       <PriorityActionList issues={priorityIssues} rewriteActions={rewriteActions} />
 

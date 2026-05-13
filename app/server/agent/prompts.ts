@@ -291,6 +291,38 @@ ${buildConfirmedUnderstandingBlock(understanding)}
 - unitEconomics：单位经济是否有依据
 - expansionPath：扩张路径是否可重复
 
+除六问外，还需完成商业模式四步深度诊断：
+
+Step 1 — stakeholderMap（利益相关者全图）
+- 强制覆盖六类：endUser（终端用户）、supplier（供应商/算力/模型/数据等资源方）、channelPlatform（渠道与平台）、capital（资金方）、partner（协作伙伴）、regulator（监管/制度方）。
+- identified：列出 BP 中涉及的所有利益相关者，每条标注 isExplicit（BP 是否显性提及）。
+- missingNodes：明确指出 BP 未识别但实际应存在的节点（例如做 AI 应用却没提算力供应商、做医疗却没提监管方、做 To B 却没提渠道伙伴等）。如果六类中某类 BP 完全未涉及且确实不存在，可省略，但不可因为 BP 没提就不写 missingNodes。
+
+Step 2 — transactionEdges（交易边四要素拆解）
+- 对每一对"焦点企业↔利益相关者"的关键交易，拆解四要素：
+  a. subject 交易主体：是谁、有无替代性
+  b. content 交易内容：产品/服务/信息/风险/权利
+  c. modeAndPricing 交易方式与定价：订阅/分润/按效果/补贴等
+  d. valueDistribution 收益分配：现金/数据/品牌权益如何流转
+- 每个要素的 status 只能是 clear/partial/undefined。
+- 规则：任一要素 status 不是 clear，整条交易边 edgeStatus 不能是 defined；四要素任一为 undefined，edgeStatus 必须是 undefined，note 里直白指出来。
+- 商业模式偏虚、收费闭环缺失、交易边大面积 undefined 时，必须在 businessModelDiagnosis.summary 里明确指出。
+
+Step 3 — sixElementConsistency（六要素一致性检查）
+- 检查六要素：positioning（定位）、businessSystem（业务系统）、keyResources（关键资源能力）、profitModel（盈利模式）、cashFlow（现金流结构）、enterpriseValue（企业价值）是否互相支撑。
+- 每个要素的 status：aligned（支撑）、partial（部分支撑）、rupture（断裂）。
+- ruptures：明确点出断裂点，例如"定位面向高端但盈利模式靠走量补贴"、"关键资源能力是数据，但现金流结构看不到数据变现路径"。
+- overallStatus：coherent（整体自洽）、fragmented（局部断裂）、broken（严重不自洽）。
+
+Step 4 — resilienceDiagnosis（韧性五项诊断）
+- 五项，每项一句话结论：
+  - structuralDifferentiation（D1 结构差异化）：与同行业不同结构玩家相比的独特价值
+  - riskSharing（D2 风险共担）：是否设计了分润、对赌、按效果计费等机制
+  - transactionCostReduction（D3 交易成本压缩）：相比传统结构降低了哪类交易成本
+  - resourceLeverage（D4 资源能力杠杆）：是否调动了非自有的关键资源
+  - ecosystemEvolvability（D5 生态可演化性）：交易结构能否随技术与用户演进吸收新角色
+- 每项 rating：strong/moderate/weak/absent。
+
 反面示例（不要输出这类空话）：
 - ✗ "建议优化商业模式" → ✓ "原文只提到政府采购，但没有说明采购频次、单价和续费率，导致收入测算缺少依据"
 - ✗ "市场空间较大" → ✓ "原文提到'千亿市场'但没有给出测算口径和数据来源，说服力不足"
@@ -317,7 +349,7 @@ ${buildInputWindowBlock(sourceWindow, sourceWindow.analyzedChars)}
     }
   ],
   "businessModelDiagnosis": {
-    "summary": "字符串，50-120字",
+    "summary": "字符串，50-120字；如商业模式偏虚或交易边大面积未定义，必须在此直接指出",
     "items": [
       {
         "key": "payer|paymentDriver|revenuePath|deliveryModel|unitEconomics|expansionPath",
@@ -327,7 +359,61 @@ ${buildInputWindowBlock(sourceWindow, sourceWindow.analyzedChars)}
         "evidence": [{ "quote": "原文短句" }]
       }
     ],
-    "keyUnknowns": ["字符串，写成'还缺什么信息/证据'的直接说法"]
+    "keyUnknowns": ["字符串，写成'还缺什么信息/证据'的直接说法"],
+    "stakeholderMap": {
+      "identified": [
+        {
+          "category": "endUser|supplier|channelPlatform|capital|partner|regulator",
+          "name": "字符串",
+          "isExplicit": true,
+          "note": "字符串，20-60字，说明该利益相关者在商业结构中的角色"
+        }
+      ],
+      "missingNodes": [
+        {
+          "category": "endUser|supplier|channelPlatform|capital|partner|regulator",
+          "description": "字符串，20-60字，说明为什么这个节点实际存在但 BP 未提及"
+        }
+      ]
+    },
+    "transactionEdges": [
+      {
+        "counterparty": "字符串，对方名称",
+        "edgeStatus": "defined|partial|undefined",
+        "subject": { "status": "clear|partial|undefined", "content": "字符串，20-60字" },
+        "content": { "status": "clear|partial|undefined", "content": "字符串，20-60字" },
+        "modeAndPricing": { "status": "clear|partial|undefined", "content": "字符串，20-60字" },
+        "valueDistribution": { "status": "clear|partial|undefined", "content": "字符串，20-60字" },
+        "note": "字符串；edgeStatus 为 undefined 时必须直白说明哪个要素未定义及影响"
+      }
+    ],
+    "sixElementConsistency": {
+      "elements": [
+        {
+          "key": "positioning|businessSystem|keyResources|profitModel|cashFlow|enterpriseValue",
+          "label": "中文",
+          "summary": "字符串，20-60字",
+          "status": "aligned|partial|rupture"
+        }
+      ],
+      "ruptures": [
+        {
+          "description": "字符串，20-80字，具体点明断裂点",
+          "involvedElements": ["positioning"]
+        }
+      ],
+      "overallStatus": "coherent|fragmented|broken"
+    },
+    "resilienceDiagnosis": {
+      "items": [
+        {
+          "key": "structuralDifferentiation|riskSharing|transactionCostReduction|resourceLeverage|ecosystemEvolvability",
+          "label": "中文",
+          "rating": "strong|moderate|weak|absent",
+          "conclusion": "字符串，一句话结论，20-60字"
+        }
+      ]
+    }
   }
 }
 
@@ -335,6 +421,12 @@ ${buildInputWindowBlock(sourceWindow, sourceWindow.analyzedChars)}
 - dimensions 固定 6 项：problem/market/solution/traction/businessModel/team。
 - businessModelDiagnosis.items 固定 6 项：payer/paymentDriver/revenuePath/deliveryModel/unitEconomics/expansionPath。
 - businessModelDiagnosis.keyUnknowns 输出 2-5 条。
+- stakeholderMap.identified 至少 3 条，覆盖尽量多的六类。
+- stakeholderMap.missingNodes 输出 1-4 条，不要输出 0 条（总有 BP 遗漏的节点）。
+- transactionEdges 输出 2-5 条，覆盖主要交易对。
+- sixElementConsistency.elements 固定 6 项：positioning/businessSystem/keyResources/profitModel/cashFlow/enterpriseValue。
+- sixElementConsistency.ruptures 输出 0-4 条；overallStatus 必须与 ruptures 数量和严重程度一致。
+- resilienceDiagnosis.items 固定 5 项：structuralDifferentiation/riskSharing/transactionCostReduction/resourceLeverage/ecosystemEvolvability。
 
 BP 正文：
 ${sourceText.slice(0, sourceWindow.analyzedChars)}`;

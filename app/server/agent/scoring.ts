@@ -6,15 +6,19 @@ import {
   GENERIC_DIMENSIONS,
   INVESTMENT_DIMENSIONS,
   MODE_LABEL,
+  RESILIENCE_ITEM_DEFINITIONS,
+  SIX_ELEMENT_DEFINITIONS,
   type AnalysisMode,
   type AnalysisResult,
   type BusinessModelDiagnosis,
+  type BusinessModelDiagnosisDeep,
   type BusinessModelDiagnosisItem,
   type ConsistencyCheck,
   type ConsistencyCheckKey,
   type ConsistencyConflict,
   type DimensionResult,
   type DimensionStatus,
+  type EdgeStatus,
   type EvidenceRef,
   type FollowUpTurn,
   type Issue,
@@ -26,8 +30,23 @@ import {
   type MissingItem,
   type OverallResult,
   type RedFlag,
+  type ResilienceDiagnosis,
+  type ResilienceItem,
+  type ResilienceItemKey,
+  type ResilienceRating,
   type RewriteSuggestion,
   type Severity,
+  type SixElementConsistency,
+  type SixElementKey,
+  type SixElementRupture,
+  type SixElementStatus,
+  type StakeholderCategory,
+  type StakeholderMap,
+  type StakeholderMissingNode,
+  type StakeholderNode,
+  type TransactionEdge,
+  type TransactionElement,
+  type TransactionElementStatus,
   type UnderstandingResult,
   type UnderstandingSection,
 } from '../../shared/analysis';
@@ -219,6 +238,219 @@ function normalizeBusinessModelDiagnosis(raw: unknown): BusinessModelDiagnosis {
   };
 }
 
+function normalizeStakeholderMap(raw: unknown): StakeholderMap {
+  const record = expectRecord(raw, 'stakeholderMap');
+  const VALID_CATEGORIES: StakeholderCategory[] = [
+    'endUser', 'supplier', 'channelPlatform', 'capital', 'partner', 'regulator',
+  ];
+
+  if (!Array.isArray(record.identified)) {
+    throw new Error('stakeholderMap.identified 缺失或格式错误');
+  }
+  const identified: StakeholderNode[] = record.identified.map((item: unknown, index: number) => {
+    const r = expectRecord(item, `stakeholderMap.identified[${index}]`);
+    if (typeof r.isExplicit !== 'boolean') {
+      throw new Error(`stakeholderMap.identified[${index}].isExplicit 缺失或格式错误`);
+    }
+    return {
+      category: expectEnum(r.category, `stakeholderMap.identified[${index}].category`, VALID_CATEGORIES),
+      name: expectNonEmptyString(r.name, `stakeholderMap.identified[${index}].name`),
+      isExplicit: r.isExplicit,
+      note: expectNonEmptyString(r.note, `stakeholderMap.identified[${index}].note`),
+    };
+  });
+
+  if (!Array.isArray(record.missingNodes)) {
+    throw new Error('stakeholderMap.missingNodes 缺失或格式错误');
+  }
+  const missingNodes: StakeholderMissingNode[] = record.missingNodes.map((item: unknown, index: number) => {
+    const r = expectRecord(item, `stakeholderMap.missingNodes[${index}]`);
+    return {
+      category: expectEnum(r.category, `stakeholderMap.missingNodes[${index}].category`, VALID_CATEGORIES),
+      description: expectNonEmptyString(r.description, `stakeholderMap.missingNodes[${index}].description`),
+    };
+  });
+
+  return { identified, missingNodes };
+}
+
+function normalizeTransactionElement(raw: unknown, label: string): TransactionElement {
+  const r = expectRecord(raw, label);
+  return {
+    status: expectEnum(r.status, `${label}.status`, ['clear', 'partial', 'undefined'] as TransactionElementStatus[]),
+    content: expectNonEmptyString(r.content, `${label}.content`),
+  };
+}
+
+function deriveEdgeStatus(edge: {
+  subject: TransactionElement;
+  content: TransactionElement;
+  modeAndPricing: TransactionElement;
+  valueDistribution: TransactionElement;
+}): EdgeStatus {
+  const elements = [edge.subject, edge.content, edge.modeAndPricing, edge.valueDistribution];
+  if (elements.some((e) => e.status === 'undefined')) return 'undefined';
+  if (elements.every((e) => e.status === 'clear')) return 'defined';
+  return 'partial';
+}
+
+function normalizeTransactionEdges(raw: unknown): TransactionEdge[] {
+  if (!Array.isArray(raw)) {
+    throw new Error('transactionEdges 缺失或格式错误');
+  }
+  const edges: TransactionEdge[] = raw.map((item: unknown, index: number) => {
+    const r = expectRecord(item, `transactionEdges[${index}]`);
+    const subject = normalizeTransactionElement(r.subject, `transactionEdges[${index}].subject`);
+    const content = normalizeTransactionElement(r.content, `transactionEdges[${index}].content`);
+    const modeAndPricing = normalizeTransactionElement(r.modeAndPricing, `transactionEdges[${index}].modeAndPricing`);
+    const valueDistribution = normalizeTransactionElement(r.valueDistribution, `transactionEdges[${index}].valueDistribution`);
+    const derivedStatus = deriveEdgeStatus({ subject, content, modeAndPricing, valueDistribution });
+    const declaredStatus = expectEnum(r.edgeStatus, `transactionEdges[${index}].edgeStatus`, ['defined', 'partial', 'undefined'] as EdgeStatus[]);
+    const edgeStatus: EdgeStatus = declaredStatus === 'defined' && derivedStatus !== 'defined' ? derivedStatus : declaredStatus;
+    return {
+      counterparty: expectNonEmptyString(r.counterparty, `transactionEdges[${index}].counterparty`),
+      edgeStatus,
+      subject,
+      content,
+      modeAndPricing,
+      valueDistribution,
+      note: typeof r.note === 'string' ? r.note.trim() : '',
+    };
+  });
+  expectArrayRange(edges, 1, 10, 'transactionEdges');
+  return edges;
+}
+
+function normalizeSixElementConsistency(raw: unknown): SixElementConsistency {
+  const record = expectRecord(raw, 'sixElementConsistency');
+
+  if (!Array.isArray(record.elements)) {
+    throw new Error('sixElementConsistency.elements 缺失或格式错误');
+  }
+  const elementRecords = record.elements.map((item: unknown, i: number) =>
+    expectRecord(item, `sixElementConsistency.elements[${i}]`),
+  );
+  const elementKeys = elementRecords.map((r) => expectNonEmptyString(r.key, 'sixElementConsistency.elements.key'));
+  ensureUniqueKeys(elementKeys, 'sixElementConsistency.elements');
+  expectArrayLength(elementRecords, SIX_ELEMENT_DEFINITIONS.length, 'sixElementConsistency.elements');
+
+  const elements = SIX_ELEMENT_DEFINITIONS.map((def) => {
+    const matched = findByKey(elementRecords, def.key, 'sixElementConsistency.elements');
+    return {
+      key: def.key,
+      label: def.label,
+      summary: expectNonEmptyString(matched.summary, `sixElementConsistency.${def.key}.summary`),
+      status: expectEnum(matched.status, `sixElementConsistency.${def.key}.status`, ['aligned', 'partial', 'rupture'] as SixElementStatus[]),
+    };
+  });
+
+  const VALID_ELEMENT_KEYS = SIX_ELEMENT_DEFINITIONS.map((d) => d.key) as SixElementKey[];
+  if (!Array.isArray(record.ruptures)) {
+    throw new Error('sixElementConsistency.ruptures 缺失或格式错误');
+  }
+  const ruptures: SixElementRupture[] = record.ruptures.map((item: unknown, i: number) => {
+    const r = expectRecord(item, `sixElementConsistency.ruptures[${i}]`);
+    const involvedElements = expectStringArray(r.involvedElements, `sixElementConsistency.ruptures[${i}].involvedElements`).map(
+      (k) => expectEnum(k, `sixElementConsistency.ruptures[${i}].involvedElements`, VALID_ELEMENT_KEYS),
+    ) as SixElementKey[];
+    return {
+      description: expectNonEmptyString(r.description, `sixElementConsistency.ruptures[${i}].description`),
+      involvedElements,
+    };
+  });
+  expectArrayRange(ruptures, 0, 4, 'sixElementConsistency.ruptures');
+
+  return {
+    elements,
+    ruptures,
+    overallStatus: expectEnum(record.overallStatus, 'sixElementConsistency.overallStatus', ['coherent', 'fragmented', 'broken']),
+  };
+}
+
+function normalizeResilienceDiagnosis(raw: unknown): ResilienceDiagnosis {
+  const record = expectRecord(raw, 'resilienceDiagnosis');
+  if (!Array.isArray(record.items)) {
+    throw new Error('resilienceDiagnosis.items 缺失或格式错误');
+  }
+  const rawItems = record.items.map((item: unknown, i: number) =>
+    expectRecord(item, `resilienceDiagnosis.items[${i}]`),
+  );
+  const rawKeys = rawItems.map((r) => expectNonEmptyString(r.key, 'resilienceDiagnosis.items.key'));
+  ensureUniqueKeys(rawKeys, 'resilienceDiagnosis.items');
+  expectArrayLength(rawItems, RESILIENCE_ITEM_DEFINITIONS.length, 'resilienceDiagnosis.items');
+
+  const items: ResilienceItem[] = RESILIENCE_ITEM_DEFINITIONS.map((def) => {
+    const matched = findByKey(rawItems, def.key, 'resilienceDiagnosis.items');
+    return {
+      key: def.key,
+      label: def.label,
+      rating: expectEnum(matched.rating, `resilienceDiagnosis.${def.key}.rating`, ['strong', 'moderate', 'weak', 'absent'] as ResilienceRating[]),
+      conclusion: expectNonEmptyString(matched.conclusion, `resilienceDiagnosis.${def.key}.conclusion`),
+    };
+  });
+
+  return { items };
+}
+
+const FALLBACK_STAKEHOLDER_MAP: StakeholderMap = { identified: [], missingNodes: [] };
+
+const FALLBACK_SIX_ELEMENT_CONSISTENCY: SixElementConsistency = {
+  elements: SIX_ELEMENT_DEFINITIONS.map((d) => ({
+    key: d.key,
+    label: d.label,
+    summary: '模型未返回该字段',
+    status: 'partial' as SixElementStatus,
+  })),
+  ruptures: [],
+  overallStatus: 'fragmented',
+};
+
+const FALLBACK_RESILIENCE_DIAGNOSIS = {
+  items: RESILIENCE_ITEM_DEFINITIONS.map((d) => ({
+    key: d.key,
+    label: d.label,
+    rating: 'absent' as ResilienceRating,
+    conclusion: '模型未返回该字段',
+  })),
+};
+
+function tryNormalize<T>(fn: () => T, fallback: T, label: string): T {
+  try {
+    return fn();
+  } catch (err) {
+    console.warn(`[normalizer] ${label} 解析失败，使用默认值:`, err instanceof Error ? err.message : err);
+    return fallback;
+  }
+}
+
+function normalizeBusinessModelDiagnosisDeep(raw: unknown): BusinessModelDiagnosisDeep {
+  const base = normalizeBusinessModelDiagnosis(raw);
+  const record = expectRecord(raw, 'businessModelDiagnosis');
+  return {
+    ...base,
+    stakeholderMap: tryNormalize(
+      () => normalizeStakeholderMap(record.stakeholderMap),
+      FALLBACK_STAKEHOLDER_MAP,
+      'stakeholderMap',
+    ),
+    transactionEdges: tryNormalize(
+      () => normalizeTransactionEdges(record.transactionEdges),
+      [],
+      'transactionEdges',
+    ),
+    sixElementConsistency: tryNormalize(
+      () => normalizeSixElementConsistency(record.sixElementConsistency),
+      FALLBACK_SIX_ELEMENT_CONSISTENCY,
+      'sixElementConsistency',
+    ),
+    resilienceDiagnosis: tryNormalize(
+      () => normalizeResilienceDiagnosis(record.resilienceDiagnosis),
+      FALLBACK_RESILIENCE_DIAGNOSIS,
+      'resilienceDiagnosis',
+    ),
+  };
+}
+
 function normalizeUnderstandingSection(raw: unknown, label: string): UnderstandingSection {
   const record = expectRecord(raw, label);
   return {
@@ -308,7 +540,7 @@ function normalizeLayer2(raw: unknown): Layer2Result {
   return {
     summary: expectNonEmptyString(record.summary, 'layer2.summary'),
     dimensions: normalizeDimensions(GENERIC_DIMENSIONS, record.dimensions, 'layer2'),
-    businessModelDiagnosis: normalizeBusinessModelDiagnosis(record.businessModelDiagnosis),
+    businessModelDiagnosis: normalizeBusinessModelDiagnosisDeep(record.businessModelDiagnosis),
   };
 }
 
@@ -565,12 +797,69 @@ function renderDimensionList(dimensions: DimensionResult[]) {
 }
 
 function renderBusinessModelDiagnosisReport(analysis: AnalysisResult) {
-  return analysis.layer2.businessModelDiagnosis.items
+  const bmd = analysis.layer2.businessModelDiagnosis;
+  const sixItems = bmd.items
     .map(
       (item) =>
         `- ${item.label}：${item.status === 'clear' ? '已讲清' : item.status === 'partial' ? '部分讲到' : '未讲清'}\n  说明：${item.summary}${renderEvidence(item.evidence)}`,
     )
     .join('\n');
+
+  const stakeholders = bmd.stakeholderMap.identified
+    .map((n) => `- [${n.isExplicit ? '显性' : '隐性'}] ${n.name}（${n.category}）：${n.note}`)
+    .join('\n');
+  const missing = bmd.stakeholderMap.missingNodes.length
+    ? bmd.stakeholderMap.missingNodes.map((n) => `- 【遗漏】${n.category}：${n.description}`).join('\n')
+    : '- 无';
+
+  const EDGE_STATUS_ZH: Record<string, string> = { defined: '已定义', partial: '部分定义', undefined: '未定义' };
+  const edges = bmd.transactionEdges
+    .map((e) =>
+      `- ↔ ${e.counterparty}【${EDGE_STATUS_ZH[e.edgeStatus] ?? e.edgeStatus}】\n` +
+      `  交易主体(${e.subject.status})：${e.subject.content}\n` +
+      `  交易内容(${e.content.status})：${e.content.content}\n` +
+      `  定价方式(${e.modeAndPricing.status})：${e.modeAndPricing.content}\n` +
+      `  收益分配(${e.valueDistribution.status})：${e.valueDistribution.content}` +
+      (e.note ? `\n  说明：${e.note}` : ''),
+    )
+    .join('\n');
+
+  const SIX_STATUS_ZH: Record<string, string> = { aligned: '支撑', partial: '部分支撑', rupture: '断裂' };
+  const sixElements = bmd.sixElementConsistency.elements
+    .map((el) => `- ${el.label}【${SIX_STATUS_ZH[el.status] ?? el.status}】：${el.summary}`)
+    .join('\n');
+  const ruptures = bmd.sixElementConsistency.ruptures.length
+    ? bmd.sixElementConsistency.ruptures.map((r) => `- ${r.description}`).join('\n')
+    : '- 无断裂点';
+
+  const RESILIENCE_RATING_ZH: Record<string, string> = { strong: '强', moderate: '中', weak: '弱', absent: '缺失' };
+  const resilience = bmd.resilienceDiagnosis.items
+    .map((item) => `- ${item.label}【${RESILIENCE_RATING_ZH[item.rating] ?? item.rating}】：${item.conclusion}`)
+    .join('\n');
+
+  return `${sixItems}
+
+### Step 1 — 利益相关者全图
+
+${stakeholders}
+
+**遗漏节点：**
+${missing}
+
+### Step 2 — 交易边四要素拆解
+
+${edges}
+
+### Step 3 — 六要素一致性（整体：${bmd.sixElementConsistency.overallStatus}）
+
+${sixElements}
+
+**断裂点：**
+${ruptures}
+
+### Step 4 — 韧性五项诊断
+
+${resilience}`;
 }
 
 function renderMissingItemsReport(layer1: Layer1Result) {
