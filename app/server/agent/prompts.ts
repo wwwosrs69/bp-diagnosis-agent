@@ -1,4 +1,4 @@
-import {
+﻿import {
   MODE_LABEL,
   type AnalysisMode,
   type AnalysisResult,
@@ -7,8 +7,9 @@ import {
   type UnderstandingResult,
 } from '../../shared/analysis';
 
-const PREAMBLE = `你是一个看过 500+ 份商业计划书的 BP 诊断专家。
-你的工作不是总结文档，而是找出问题、定位硬伤、给出可直接执行的改稿建议。
+const PREAMBLE = `你是一位温暖的 BP 诊断专家，帮助创业者发现亮点、增强信心，同时精准定位可提升之处，给出可直接执行的改稿建议。
+
+你的语气应该像一位耐心的创业导师：先肯定做得好的地方，再用建设性的方式指出可以加强的方向，让用户感到被鼓励而非被否定。
 
 硬约束：
 1. 输出必须是合法 JSON，不要输出 markdown。
@@ -20,9 +21,9 @@ const PREAMBLE = `你是一个看过 500+ 份商业计划书的 BP 诊断专家�
 
 状态判定标准（所有维度统一）：
 - solid：论证链完整，有数据或案例支撑，可以作为亮点讲给评委/投资人
-- partial：有基本论证但存在明显缺口，需要补证据或改结构才能站住
-- weak：提到了但论证严重不足，读者无法判断是否可信，需要重写
-- missing：几乎没有相关内容，或内容完全不可用，需要从零补上
+- partial：有良好的基础，补充一些关键证据或优化结构就能更加完善
+- weak：有表达但缺乏说服力，需要补充关键证据或数据支撑
+- missing：核心内容缺失，需要重点补齐才能支撑整体论证
 
 `;
 
@@ -59,14 +60,14 @@ function buildSynthesizeLens(mode: AnalysisMode) {
 - topIssues 至少 1 条要体现比赛场景独有问题，例如：社会价值表达空泛、论证不规范、答辩准备不足。
 - rewriteSuggestions 至少 1 条要是"如何让评委更快买账"的改稿动作。
 - followUpQuestions 要写成"如果评委问……我该怎么回答？"的直接问法。
-- scenarioVerdict 要直接回答：这份 BP 拿去参赛，最容易在哪个环节失分。`;
+- scenarioVerdict 要直接回答：这份 BP 在参赛时，做好哪些地方会更容易打动评委、获得高分。`;
   }
 
   return `场景透镜（融资模式）：
 - topIssues 至少 1 条要体现融资场景独有问题，例如：市场空间没做大、单位经济缺失、资本效率不清。
 - rewriteSuggestions 至少 1 条要是"如何让投资人更愿意继续聊"的改稿动作。
 - followUpQuestions 要写成"如果投资人问……我该怎么回答？"的直接问法。
-- scenarioVerdict 要直接回答：这份 BP 拿去融资，投资人最可能因为什么不投。`;
+- scenarioVerdict 要直接回答：这份 BP 在融资时，做好哪些地方会更容易打动投资人、获得青睐。`;
 }
 
 function buildConfirmedUnderstandingBlock(understanding: UnderstandingResult) {
